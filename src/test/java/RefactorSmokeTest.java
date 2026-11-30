@@ -112,6 +112,14 @@ public final class RefactorSmokeTest {
                         "--seq", "AABBCCDD", "--product", "DS3505", "--regstr", "invalid;list"}) == 2,
                 "manual mode rejects invalid RegStr character input before authorization processing");
 
+        List<String> manualCommand = Arrays.asList("java", "-cp", "LicenseRecover.jar;LicenseRecoverGUI.jar",
+                "LicenseRecover", "--gencode-manual", "--seq", "AABBCCDD",
+                "--product", "DS3505", "--regstr", "DS3505");
+        List<String> normalizedManual = ProcessRunner.normalizeCommand(manualCommand, line -> {});
+        check(normalizedManual.contains("--product") && !normalizedManual.contains("-p"),
+                "manual mode preserves --product for independent CLI");
+        check(ProcessRunner.preflightCommand(normalizedManual, line -> {}) == null,
+                "manual mode skips Java way-1 application backup/detection preflight");
         check("fwq".equals(LicenseRecover.LOCAL_AUTH_USER_ID),
                 "local authorization UserID fixed to fwq");
         Set<String> oneDefault = new LinkedHashSet<String>(Arrays.asList(JavaRegistrationRuntimeProfile.D1));
