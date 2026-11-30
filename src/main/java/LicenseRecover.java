@@ -146,6 +146,12 @@ public class LicenseRecover {
 
     public static void main(String[] args) throws Exception {
         initLog();
+        // 手动方式二独立于应用检测及 classpath 重新执行。
+        if (hasArg(args, "--gencode-manual")) {
+            int rc = manualCodeMode(args);
+            if (rc != 0) System.exit(rc);
+            return;
+        }
         // 批量模式：父目录下每个子目录（一个产品代号）逐个恢复
         if (hasArg(args, "--batch")) {
             String parent = getArg(args, "--batch");
@@ -610,6 +616,48 @@ public class LicenseRecover {
         String plain = "00" + time19 + "00" + sn + "00" + end + "00" + "1" + "00" + "-001" + "00" + "-1" + "00" + regStr.trim();
         String code = rc.encrypt("itmc" + registerProductID, plain);
         return new String[]{seq, code, sn, time19};
+    }
+
+    /**
+     * 独立方式二：仅处理用户明确提供的旧版 Java 本地注册协议参数。
+     * 不读取目标目录、不进行 Patch、不调用自动恢复计划。
+     * 产品族及 RegStr 必须为真实注册页使用的值；不使用默认列表。
+     */
+    static int manualCodeMode(String[] args) {
+        String sequence = getArg(args, "--seq");
+        String product = getArg(args, "--product");
+        String regStr = getArg(args, "--regstr");
+        if (sequence == null || sequence.trim().isEmpty()
+                || product == null || product.trim().isEmpty()
+                || regStr == null || regStr.trim().isEmpty()) {
+            System.err.println("[错误] 手动方式二必须同时提供 --seq、--product 和 --regstr；不依赖应用目录。");
+            System.out.println("RESULT: FAILED");
+            return 2;
+        }
+        sequence = sequence.trim();
+        product = product.trim();
+        regStr = regStr.trim();
+        if (!sequence.matches("(?i)[0-9a-f]+") || (sequence.length() & 1) != 0
+                || !product.matches("[A-Za-z0-9_-]{1,64}")
+                || !regStr.matches("[A-Za-z0-9_,.-]{1,4096}")) {
+            System.err.println("[错误] 申请号必须为偶数长度十六进制；产品族及 RegStr 只能包含允许的协议字符。");
+            System.out.println("RESULT: FAILED");
+            return 2;
+        }
+        try {
+            String[] result = genRegisterCode(sequence, product, regStr);
+            System.out.println("[方式二/手动] 使用显式的旧版 Java 本地注册协议参数；未检测应用目录、未写入目标文件。");
+            System.out.println("注册申请号        : " + result[0]);
+            System.out.println("主机标识          : " + result[2]);
+            System.out.println("申请时间          : " + result[3]);
+            System.out.println("离线授权码        : " + result[1]);
+            System.out.println("RESULT: OK");
+            return 0;
+        } catch (Exception ex) {
+            System.err.println("[错误] 手动方式二申请号/协议不匹配：" + ex.getMessage());
+            System.out.println("RESULT: FAILED");
+            return 1;
+        }
     }
 
     static int genCodeMode(String[] args) throws Exception {
