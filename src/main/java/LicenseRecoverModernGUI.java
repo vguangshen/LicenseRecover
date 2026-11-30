@@ -46,6 +46,8 @@ public final class LicenseRecoverModernGUI {
     private final JTextField appRootField = new JTextField();
     private final JTextField productField = new JTextField();
     private final JTextField seqField = new JTextField();
+    private final JTextField manualRegStrField = new JTextField();
+    private final JCheckBox manualCodeModeCheck = new JCheckBox("手动参数生成（无需应用目录；旧版 Java 协议）", true);
     private final JTextField codeField = new JTextField();
     private final JCheckBox backupCheck = new JCheckBox("写入前备份", true);
     private final JCheckBox blockNetCheck = new JCheckBox("Java 方式一同时阻止联网", true);
@@ -379,7 +381,16 @@ public final class LicenseRecoverModernGUI {
         copyButton.addActionListener(e -> copyCode());
         card.add(copyButton, c);
 
-        c.gridx = 0; c.gridy = 3; c.gridwidth = 3; c.weightx = 1;
+        c.gridx = 0; c.gridy = 3; c.gridwidth = 1; c.weightx = 0;
+        card.add(new JLabel("手动 RegStr:"), c);
+        c.gridx = 1; c.gridwidth = 2; c.weightx = 1;
+        manualRegStrField.setToolTipText("旧版 Java 注册页的完整 RegStr；必须与目标协议一致，不填默认值");
+        card.add(manualRegStrField, c);
+
+        c.gridx = 0; c.gridy = 4; c.gridwidth = 3; c.weightx = 1;
+        card.add(manualCodeModeCheck, c);
+
+        c.gridx = 0; c.gridy = 5; c.gridwidth = 3; c.weightx = 1;
         JPanel opts = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         opts.add(backupCheck);
         opts.add(blockNetCheck);
@@ -692,46 +703,80 @@ public final class LicenseRecoverModernGUI {
     }
 
     private void generateCode() {
-        AppInfo info = currentInfo != null && currentInfo.isDetected() ? currentInfo : detectCurrent();
-        if (!info.isDetected()) return;
+        final boolean manual = manualCodeModeCheck.isSelected();
         final String seq = seqField.getText().trim();
+        final String product = productField.getText().trim();
+        final String regStr = manualRegStrField.getText().trim();
+        // Manual mode must not call detectCurrent() or requireDetected().
+        if (manual && (seq.isEmpty() || product.isEmpty() || regStr.isEmpty())) {
+            JOptionPane.showMessageDialog(frame,
+                    "手动方式二必须同时填写注册申请号、产品号覆盖和手动 RegStr。\\n"
+                    + "此入口仅适用于旧版 Java 本地注册协议，不会从申请号猜测产品族或 RegStr。",
+                    "缺少手动协议参数", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        final AppInfo info;
+        if (manual) {
+            info = null;
+        } else {
+            info = currentInfo != null && currentInfo.isDetected() ? currentInfo : detectCurrent();
+            if (!info.isDetected()) return;
+        }
         codeField.setText("");
         copyButton.setEnabled(false);
-        runAsync("方式二", () -> {
+        runAsync(manual ? "方式二（手动）" : "方式二（目录识别）", () -> {
             File cli = cliJar();
             if (!cli.isFile()) return OperationResult.failed("未找到 LicenseRecover.jar", 1);
             List<String> cmd = new ArrayList<String>();
             cmd.add(javaExe());
             cmd.add("-Dfile.encoding=UTF-8");
-            if (info.type == AppInfo.Type.JAVA) {
+            if (manual) {
+                // No selected application classpath in manual mode. The bundled
+                // GUI JAR supplies the legacy protocol's itmc.regedit classes.
+                File protocolJar = new File(cli.getParentFile(), "LicenseRecoverGUI.jar");
+                if (!protocolJar.isFile())
+                    return OperationResult.failed("手动模式缺少 LicenseRecoverGUI.jar 协议运行库", 2);
                 cmd.add("-cp");
-                cmd.add(info.libDir.getAbsolutePath() + File.separator + "*" + File.pathSeparator + cli.getAbsolutePath());
+                cmd.add(cli.getAbsolutePath() + File.pathSeparator + protocolJar.getAbsolutePath());
                 cmd.add("LicenseRecover");
-                cmd.add("--gencode");
-                cmd.add(info.appRoot.getAbsolutePath());
+                cmd.add("--gencode-manual");
+                cmd.add("--seq"); cmd.add(seq);
+                cmd.add("--product"); cmd.add(product);
+                cmd.add("--regstr"); cmd.add(regStr);
             } else {
-                cmd.add("-jar");
-                cmd.add(cli.getAbsolutePath());
-                cmd.add("--gencode");
-                cmd.add(info.binDir.getAbsolutePath());
+                if (info.type == AppInfo.Type.JAVA) {
+                    cmd.add("-cp");
+                    cmd.add(info.libDir.getAbsolutePath() + File.separator + "*" + File.pathSeparator + cli.getAbsolutePath());
+                    cmd.add("LicenseRecover");
+                    cmd.add("--gencode");
+                    cmd.add(info.appRoot.getAbsolutePath());
+                } else {
+                    cmd.add("-jar");
+                    cmd.add(cli.getAbsolutePath());
+                    cmd.add("--gencode");
+                    cmd.add(info.binDir.getAbsolutePath());
+                }
+                if (!seq.isEmpty()) { cmd.add("--seq"); cmd.add(seq); }
+                if (!product.isEmpty()) { cmd.add("--product"); cmd.add(product); }
             }
-            if (!seq.isEmpty()) { cmd.add("--seq"); cmd.add(seq); }
-            String product = productField.getText().trim();
-            if (!product.isEmpty()) { cmd.add("--product"); cmd.add(product); }
 
             StringBuilder capture = new StringBuilder();
-            Consumer<String> sink = s -> { capture.append(s); appendLog(s); };
+            Consumer<String> sink = line -> { capture.append(line); appendLog(line); };
             OperationResult result = ProcessRunner.run(cmd, sink, PROCESS_TIMEOUT_SECONDS);
-            Matcher matcher = GENERATED_CODE_PATTERN.matcher(capture.toString());
-            String found = null;
-            while (matcher.find()) found = matcher.group(1);
-            if (found != null) {
-                final String code = found;
-                SwingUtilities.invokeLater(() -> {
-                    codeField.setText(code);
-                    codeField.setCaretPosition(0);
-                    copyButton.setEnabled(true);
-                });
+            if (result.isSuccess()) {
+                Matcher matcher = GENERATED_CODE_PATTERN.matcher(capture.toString());
+                String found = null;
+                while (matcher.find()) found = matcher.group(1);
+                if (found != null) {
+                    final String code = found;
+                    SwingUtilities.invokeLater(() -> {
+                        codeField.setText(code);
+                        codeField.setCaretPosition(0);
+                        copyButton.setEnabled(true);
+                    });
+                } else {
+                    return OperationResult.failed("程序未返回有效的离线授权码，请查看日志", 2);
+                }
             }
             return result;
         });
