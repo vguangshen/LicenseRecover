@@ -194,6 +194,7 @@ public class LicenseRecoverGUI {
     }
 
     public static void main(String[] args) {
+        LicenseRecoverLocalLogin.require();
         // 显示修复: 文字抗锯齿 + 高DPI感知 (必须在 AWT 初始化前设置)
         System.setProperty("awt.useSystemAAFontSettings", "on");
         System.setProperty("swing.aatext", "true");

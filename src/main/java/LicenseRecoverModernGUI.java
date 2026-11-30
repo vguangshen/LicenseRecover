@@ -206,6 +206,7 @@ public final class LicenseRecoverModernGUI {
     private AppInfo currentInfo = AppInfo.unknown(null);
 
     public static void main(String[] args) {
+        LicenseRecoverLocalLogin.require();
         System.setProperty("awt.useSystemAAFontSettings", "on");
         System.setProperty("swing.aatext", "true");
         System.setProperty("sun.java2d.dpiaware", "true");
