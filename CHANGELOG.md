@@ -1,3 +1,7 @@
+## 1.2.81 - 2026-11-30
+
+- Add a local offline login dialog shown before the GUI starts (`LicenseRecoverLocalLogin`). User name and password are compared case-insensitively; only SHA-256 digests are stored. Cancelling or five failed attempts exits the program. The `--update-only` mode and the CLI entry points are unaffected.
+
 ## 1.2.78 - 2026-11-25
 
 - Repair PT0402–PT0405 Java one-click and batch execution when the application's RegisterMain.getRegInfo().getRegStr() is empty or fails: prefer target-plan RegStr, then native RegStr, then the exact PT directory name as a single-token last resort.
