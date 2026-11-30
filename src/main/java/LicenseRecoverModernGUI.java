@@ -731,8 +731,14 @@ public final class LicenseRecoverModernGUI {
             cmd.add(javaExe());
             cmd.add("-Dfile.encoding=UTF-8");
             if (manual) {
-                cmd.add("-jar");
-                cmd.add(cli.getAbsolutePath());
+                // No selected application classpath in manual mode. The bundled
+                // GUI JAR supplies the legacy protocol's itmc.regedit classes.
+                File protocolJar = new File(cli.getParentFile(), "LicenseRecoverGUI.jar");
+                if (!protocolJar.isFile())
+                    return OperationResult.failed("手动模式缺少 LicenseRecoverGUI.jar 协议运行库", 2);
+                cmd.add("-cp");
+                cmd.add(cli.getAbsolutePath() + File.pathSeparator + protocolJar.getAbsolutePath());
+                cmd.add("LicenseRecover");
                 cmd.add("--gencode-manual");
                 cmd.add("--seq"); cmd.add(seq);
                 cmd.add("--product"); cmd.add(product);
