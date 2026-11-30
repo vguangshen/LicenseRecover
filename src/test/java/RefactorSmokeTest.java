@@ -102,6 +102,16 @@ public final class RefactorSmokeTest {
         check(java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - logStart) < 2000L,
                 "GUI file logging returns promptly even when log storage is invalid");
 
+        check(LicenseRecover.manualCodeMode(new String[]{"--gencode-manual",
+                        "--seq", "AABBCCDD", "--product", "DS3505"}) == 2,
+                "manual mode requires explicit RegStr without probing any application directory");
+        check(LicenseRecover.manualCodeMode(new String[]{"--gencode-manual",
+                        "--seq", "NOT-HEX", "--product", "DS3505", "--regstr", "DS3505"}) == 2,
+                "manual mode rejects non-hex request codes without target application detection");
+        check(LicenseRecover.manualCodeMode(new String[]{"--gencode-manual",
+                        "--seq", "AABBCCDD", "--product", "DS3505", "--regstr", "invalid;list"}) == 2,
+                "manual mode rejects invalid RegStr character input before authorization processing");
+
         check("fwq".equals(LicenseRecover.LOCAL_AUTH_USER_ID),
                 "local authorization UserID fixed to fwq");
         Set<String> oneDefault = new LinkedHashSet<String>(Arrays.asList(JavaRegistrationRuntimeProfile.D1));
