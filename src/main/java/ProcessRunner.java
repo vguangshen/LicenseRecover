@@ -87,7 +87,7 @@ public final class ProcessRunner {
         }
 
         // LicenseRecover CLI 对 Java 和 .NET 都以 -p 接收产品覆盖；--product 只属于底层 C# helper。
-        if (javaClassMode || licenseRecoverJarMode) {
+        if ((javaClassMode || licenseRecoverJarMode) && !result.contains("--gencode-manual")) {
             for (int i = 0; i < result.size(); i++) {
                 if ("--product".equals(result.get(i))) result.set(i, "-p");
             }
@@ -109,7 +109,7 @@ public final class ProcessRunner {
     static OperationResult preflightCommand(List<String> command, Consumer<String> log) {
         int mainIndex = command.indexOf("LicenseRecover");
         if (mainIndex < 0) return null;
-        if (command.contains("--gencode") || command.contains("--remove-net")
+        if (command.contains("--gencode") || command.contains("--gencode-manual") || command.contains("--remove-net")
                 || command.contains("--scan-net") || command.contains("--batch")
                 || command.contains("--dry-run") || command.contains("--no-backup")) {
             return null;
