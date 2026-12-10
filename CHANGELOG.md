@@ -1,3 +1,11 @@
+## 1.2.84 - 2026-12-10
+
+- 移除新版及旧版 GUI 的独立方式三代码修改入口及批量 Patch 选项；保留只读扫描与备份管理。
+- 拒绝过时的 `--remove-net` 写入命令，并停用独立 SafeNetRemoverCLI 入口。
+- YX030101 / YX0301 的已审计大写 ITMC.Regedit.dll 启用原有的 `RegeditInfo.UserID = fwq` 持久化修复，限定精确 DLL SHA-256，保留严格授权记录结构验证及失败回滚。
+- 新增 YX030101 合成记录回归测试和可诊断的身份修复资格日志。
+- CI 固定使用 Ubuntu 24.04，以恢复 MinGW / Mono 构建依赖。
+
 ## 1.2.81 - 2026-11-30
 
 - Add a local offline login dialog shown before the GUI starts (`LicenseRecoverLocalLogin`). User name and password are compared case-insensitively; only SHA-256 digests are stored. Cancelling or five failed attempts exits the program. The `--update-only` mode and the CLI entry points are unaffected.
