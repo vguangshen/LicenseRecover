@@ -20,6 +20,9 @@ public final class LicenseRecoverModernGUIAutoRecovery {
     static final String USER_ID = "fwq";
     private static final String AUDITED_UPPERCASE_YX_REGEDIT_SHA256 =
             "222df2d024efb4b30510af9bf5f552646e4e2f75ea9b3795daa7a279d8a6f725";
+    // Separately audited YX030101 uppercase registration DLL, not the YX0302 generation.
+    private static final String AUDITED_YX030101_REGEDIT_SHA256 =
+            "dad19a5a7227e2869e4b1c9afea31a203feec8199f5d2f570a9f97dafd0a8932";
     static final String BLOCK_ENDPOINT = "http://127.0.0.1:9/Service.asmx";
     private static final Random RNG = new Random();
     static final int MAX_METADATA_BINARY_BYTES = 64 * 1024 * 1024;
@@ -713,7 +716,11 @@ public final class LicenseRecoverModernGUIAutoRecovery {
         // Limited to the exact user-supplied, statically audited uppercase assembly.
         // No format assumption is carried over to unrelated .NET registration DLLs.
         boolean nativeRegInfoIdentityRepair = !legacyDs01xx && !lowercaseChain
-                && fileSha256Equals(targetRegedit, AUDITED_UPPERCASE_YX_REGEDIT_SHA256);
+                && (fileSha256Equals(targetRegedit, AUDITED_UPPERCASE_YX_REGEDIT_SHA256)
+                    || ("YX0301".equals(d.productName) && "YX030101".equals(d.versionId)
+                        && fileSha256Equals(targetRegedit, AUDITED_YX030101_REGEDIT_SHA256)));
+        log.accept("[dotnet-reginfo] identity repair eligibility="
+                + (nativeRegInfoIdentityRepair ? "hash-pinned" : "not-audited") + "\n");
         // Both lowercase and uppercase registration components must execute inside the
         // target web application's hosted AppDomain.  The two generations resolve
         // paths differently (lowercase uses HttpContext.MapPath, uppercase uses
