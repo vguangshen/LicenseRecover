@@ -152,6 +152,12 @@ public class LicenseRecover {
             if (rc != 0) System.exit(rc);
             return;
         }
+        // Removed Way 3 write-mode entry point for both single and batch CLI.
+        if (hasArg(args, "--remove-net")) {
+            System.err.println("[REMOVED] 方式三已删除；此命令不再修改任何文件。");
+            System.exit(2);
+            return;
+        }
         // 批量模式：父目录下每个子目录（一个产品代号）逐个恢复
         if (hasArg(args, "--batch")) {
             String parent = getArg(args, "--batch");
@@ -1289,7 +1295,6 @@ public class LicenseRecover {
         String mode = "block-net";
         if (hasArg(args, "--block-net")) mode = "block-net";
         else if (hasArg(args, "--gencode")) mode = "gencode";
-        else if (hasArg(args, "--remove-net")) mode = "patch";
         else if (hasArg(args, "--scan-net")) mode = "scan";
 
         if ("block-net".equals(mode)) {
@@ -1466,7 +1471,7 @@ public class LicenseRecover {
         java.util.List<String> cmd = new java.util.ArrayList<>();
         cmd.add(javaExe);
         cmd.add("-Dfile.encoding=UTF-8");
-        boolean patchMode = "patch".equals(method) || "scan".equals(method);
+        boolean patchMode = "scan".equals(method);
         cmd.add("-cp");
         String toolCp = toolRuntimeClasspath();
         if (patchMode) {
@@ -1477,8 +1482,7 @@ public class LicenseRecover {
             cmd.add(toolCp + File.pathSeparator + libDir + File.separator + "*");
         }
         cmd.add("LicenseRecover");
-        if ("patch".equals(method)) cmd.add("--remove-net");
-        else if ("scan".equals(method)) cmd.add("--scan-net");
+        if ("scan".equals(method)) cmd.add("--scan-net");
         cmd.add(appRoot);
         if (!patchMode) {
             if (productOverride != null) { cmd.add("-p"); cmd.add(productOverride); }
@@ -1490,8 +1494,7 @@ public class LicenseRecover {
     /** 批量主入口：对每个应用执行所选方式。 */
     static void batchMain(String[] args, String parentDir) {
         String method = "config";
-        if (hasArg(args, "--remove-net")) method = "patch";
-        else if (hasArg(args, "--scan-net")) method = "scan";
+        if (hasArg(args, "--scan-net")) method = "scan";
         String productOverride = getArg(args, "-p");
         boolean dryRun = hasArg(args, "--dry-run");
         if (hasArg(args, "--gencode")) {
@@ -1505,7 +1508,7 @@ public class LicenseRecover {
         System.out.println("======================================================");
         System.out.println(" ITMC 批量授权恢复");
         System.out.println(" 父目录    : " + parentDir);
-        System.out.println(" 方式      : " + method + "   （方式一=.NET防止自动联网校验 / Java写本地授权；--remove-net=方式三 / --scan-net=仅扫描）");
+        System.out.println(" 方式      : " + method + "   （--scan-net=只读扫描；方式三已删除）");
         System.out.println(" 识别      : ITMC 应用 " + appCnt + " 个，非 ITMC 目录 " + noneCnt + " 个（将显示并跳过）");
         System.out.println("======================================================");
         if (apps.isEmpty()) {
