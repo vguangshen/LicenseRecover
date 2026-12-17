@@ -930,12 +930,7 @@ public class LicenseRecover {
 
     /** 在 lib 目录中定位授权 jar（ITMCReg.jar 或带版本号的 ITMCReg-*.jar），找不到返回 null。 */
     static File findItmcRegJar(File lib) {
-        if (lib == null || !lib.isDirectory()) return null;
-        File exact = new File(lib, "ITMCReg.jar");
-        if (exact.isFile()) return exact;
-        File[] fs = lib.listFiles((d, n) -> n.toLowerCase().startsWith("itmcreg") && n.toLowerCase().endsWith(".jar"));
-        if (fs != null && fs.length > 0) return fs[0];
-        return null;
+        return AppDetector.findItmcRegJar(lib);
     }
 
     static String locateLibDir(String appArg) {
@@ -944,15 +939,28 @@ public class LicenseRecover {
             File f = new File(appArg);
             File cur = f.isFile() ? f.getParentFile() : f;
             while (cur != null) {
+                File appCandidate = "lib".equalsIgnoreCase(cur.getName()) ? AppDetector.deriveJavaRoot(cur) : cur;
+                if (AppDetector.hasParallelJavaRegistrationLayouts(appCandidate)) {
+                    System.err.println("检测到并列 Java 注册组件目录，无法安全选择目标: " + appArg);
+                    System.exit(2);
+                }
                 File lib = cur.getName().equalsIgnoreCase("lib") ? cur
                          : new File(cur, "WEB-INF" + File.separator + "lib");
                 if (findItmcRegJar(lib) != null) {
                     return lib.getAbsolutePath();
                 }
+                if (AppDetector.hasRegistrationJarCandidate(lib)) {
+                    System.err.println("存在多个或不可读取的 Java 注册 JAR，无法安全选择目标: " + appArg);
+                    System.exit(2);
+                }
                 // 嵌套 WEB-INF/WEB-INF/lib（QT100107 等）
                 File nested = new File(cur, "WEB-INF" + File.separator + "WEB-INF" + File.separator + "lib");
                 if (findItmcRegJar(nested) != null) {
                     return nested.getAbsolutePath();
+                }
+                if (AppDetector.hasRegistrationJarCandidate(nested)) {
+                    System.err.println("存在多个或不可读取的 Java 注册 JAR，无法安全选择目标: " + appArg);
+                    System.exit(2);
                 }
                 cur = cur.getParentFile();
             }
@@ -961,13 +969,25 @@ public class LicenseRecover {
         }
         File cur = new File(".").getAbsoluteFile();
         while (cur != null) {
+            if (AppDetector.hasParallelJavaRegistrationLayouts(cur)) {
+                System.err.println("检测到并列 Java 注册组件目录，无法安全选择目标。");
+                System.exit(2);
+            }
             File lib = new File(cur, "WEB-INF" + File.separator + "lib");
             if (findItmcRegJar(lib) != null) {
                 return lib.getAbsolutePath();
             }
+            if (AppDetector.hasRegistrationJarCandidate(lib)) {
+                System.err.println("存在多个或不可读取的 Java 注册 JAR，无法安全选择目标。");
+                System.exit(2);
+            }
             File nested = new File(cur, "WEB-INF" + File.separator + "WEB-INF" + File.separator + "lib");
             if (findItmcRegJar(nested) != null) {
                 return nested.getAbsolutePath();
+            }
+            if (AppDetector.hasRegistrationJarCandidate(nested)) {
+                System.err.println("存在多个或不可读取的 Java 注册 JAR，无法安全选择目标。");
+                System.exit(2);
             }
             cur = cur.getParentFile();
         }

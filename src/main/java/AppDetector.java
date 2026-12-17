@@ -6,6 +6,8 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -87,14 +89,39 @@ public final class AppDetector {
 
     public static File findItmcRegJar(File lib) {
         if (lib == null || !lib.isDirectory()) return null;
-        File exact = new File(lib, "ITMCReg.jar");
-        if (exact.isFile()) return exact;
         File[] files = lib.listFiles((dir, name) -> {
-            String lower = name.toLowerCase(java.util.Locale.ROOT);
-            return lower.startsWith("itmcreg") && lower.endsWith(".jar")
-                    && new File(dir, name).isFile();
+            String lower = name.toLowerCase(Locale.ROOT);
+            return lower.startsWith("itmcreg") && lower.endsWith(".jar");
         });
-        return files != null && files.length > 0 ? files[0] : null;
+        if (files == null) return null;
+        File selected = null;
+        for (File file : files) {
+            if (Files.isDirectory(file.toPath(), LinkOption.NOFOLLOW_LINKS)) continue;
+            if (Files.isSymbolicLink(file.toPath())) return null;
+            if (!Files.isRegularFile(file.toPath(), LinkOption.NOFOLLOW_LINKS)) return null;
+            if (selected != null) return null;
+            selected = file;
+        }
+        return selected;
+    }
+
+    static boolean hasRegistrationJarCandidate(File lib) {
+        if (lib == null || !lib.isDirectory()) return false;
+        File[] files = lib.listFiles((dir, name) -> {
+            String lower = name.toLowerCase(Locale.ROOT);
+            return lower.startsWith("itmcreg") && lower.endsWith(".jar");
+        });
+        if (files == null) return false;
+        for (File file : files)
+            if (!Files.isDirectory(file.toPath(), LinkOption.NOFOLLOW_LINKS)) return true;
+        return false;
+    }
+
+    static boolean hasParallelJavaRegistrationLayouts(File root) {
+        if (root == null) return false;
+        File standard = new File(root, "WEB-INF" + File.separator + "lib");
+        File nested = new File(root, "WEB-INF" + File.separator + "WEB-INF" + File.separator + "lib");
+        return hasRegistrationJarCandidate(standard) && hasRegistrationJarCandidate(nested);
     }
 
     /**
@@ -137,13 +164,14 @@ public final class AppDetector {
 
     static File findJavaLibLocal(File dir) {
         if (dir == null || !dir.isDirectory()) return null;
-        if (dir.getName().equalsIgnoreCase("lib") && findItmcRegJar(dir) != null) return dir;
+        if (dir.getName().equalsIgnoreCase("lib") && findItmcRegJar(dir) != null)
+            return hasParallelJavaRegistrationLayouts(deriveJavaRoot(dir)) ? null : dir;
 
         File standard = new File(dir, "WEB-INF" + File.separator + "lib");
-        if (findItmcRegJar(standard) != null) return standard;
-
         File nested = new File(dir, "WEB-INF" + File.separator + "WEB-INF"
                 + File.separator + "lib");
+        if (hasParallelJavaRegistrationLayouts(dir)) return null;
+        if (findItmcRegJar(standard) != null) return standard;
         if (findItmcRegJar(nested) != null) return nested;
         return null;
     }
@@ -151,6 +179,7 @@ public final class AppDetector {
     static File deriveJavaRoot(File lib) {
         File webInf = lib == null ? null : lib.getParentFile();
         if (webInf == null) return lib;
+        if (!"WEB-INF".equalsIgnoreCase(webInf.getName())) return webInf;
         File parent = webInf.getParentFile();
         if ("WEB-INF".equalsIgnoreCase(webInf.getName()) && parent != null
                 && "WEB-INF".equalsIgnoreCase(parent.getName())) {

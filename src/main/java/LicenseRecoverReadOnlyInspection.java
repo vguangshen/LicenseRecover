@@ -25,6 +25,8 @@ public final class LicenseRecoverReadOnlyInspection {
         public final boolean inspectionReadOnlyAudited = true;
         public final boolean nativeVerifierReadOnlyAudited = false;
         public final boolean acceptanceVerifierReadOnlyAudited = true;
+        /** True only after the final artifact and audited-input recheck succeeds. */
+        public final boolean artifactObservationStable;
         public final LicenseRecoverLicenseState state;
         public final List<Artifact> artifacts;
         public final LicenseRecoverReadOnlyDotNetCatalog.Assessment protocol;
@@ -49,9 +51,17 @@ public final class LicenseRecoverReadOnlyInspection {
                String reason,LicenseRecoverReadOnlyDotNetCatalog.Assessment protocol,
                LicenseRecoverReadOnlyCodeEvidence codeEvidence,String codeComparisonEvidence,String acceptanceEvidence,
                LicenseRecoverReadOnlyDotNetCatalog.ModeRelations modeRelations) {
+            this(root,version,runtime,state,artifacts,reason,protocol,codeEvidence,
+                    codeComparisonEvidence,acceptanceEvidence,modeRelations,false);
+        }
+        Result(File root,String version,String runtime,LicenseRecoverLicenseState state,List<Artifact> artifacts,
+               String reason,LicenseRecoverReadOnlyDotNetCatalog.Assessment protocol,
+               LicenseRecoverReadOnlyCodeEvidence codeEvidence,String codeComparisonEvidence,String acceptanceEvidence,
+               LicenseRecoverReadOnlyDotNetCatalog.ModeRelations modeRelations,boolean artifactObservationStable) {
             this.protocol=protocol;
             this.modeRelations=modeRelations;
             this.codeEvidence=codeEvidence;this.codeComparisonEvidence=codeComparisonEvidence;this.acceptanceEvidence=acceptanceEvidence;
+            this.artifactObservationStable=artifactObservationStable;
             this.name = root.getName(); this.version = canonicalVersion(version);
             this.runtime = runtime; this.state = state;
             String authorizationMethod = state.acceptance == LicenseRecoverLicenseState.Acceptance.VERIFIED_REJECTED
@@ -81,7 +91,8 @@ public final class LicenseRecoverReadOnlyInspection {
                         : state.acceptance == LicenseRecoverLicenseState.Acceptance.VERIFIED_REJECTED ? "明确拒绝" : "未确认")
                     + "；未执行目标原生代码；" + nativeVerifierSafety;
         }
-        public String toJson() {
+        public String toJson() { return toJson(1); }
+        public String toJson(int sharedModuleCount) {
             StringBuilder b = new StringBuilder("{");
             pair(b,"name",name); pair(b,"version",version); pair(b,"runtime",runtime);
             pair(b,"versionMeaning","configuration-product-id"); pair(b,"releaseVersion","unproven");
@@ -123,6 +134,10 @@ public final class LicenseRecoverReadOnlyInspection {
             pair(b,"codeEvidenceLabel",codeEvidence.display());pair(b,"codeBehaviorEvidence",codeEvidence.behaviorEvidence);
             pair(b,"componentEvidence",codeEvidence.componentEvidence);pair(b,"codeEvidenceSource",codeEvidence.evidenceSource);
             pair(b,"codeComparisonEvidence",codeComparisonEvidence);pair(b,"acceptanceEvidence",acceptanceEvidence);
+            String moduleKey=LicenseRecoverReadOnlyModuleGrouping.key(this);
+            pair(b,"registrationModuleKey",moduleKey==null?"":moduleKey);
+            b.append("\"sharedModuleCount\":").append(moduleKey==null?0:Math.max(1,sharedModuleCount)).append(',');
+            b.append("\"artifactObservationStable\":").append(artifactObservationStable).append(',');
             b.append("\"codeInspectionReadOnlyAudited\":true,");
             pair(b,"nativeVerifierSafety",nativeVerifierSafety);
             b.append("\"inspectionReadOnlyAudited\":true,\"nativeVerifierReadOnlyAudited\":false,\"acceptanceVerifierReadOnlyAudited\":true,\"artifacts\":[");
@@ -159,6 +174,7 @@ public final class LicenseRecoverReadOnlyInspection {
         LicenseRecoverReadOnlyCodeEvidence codeEvidence=LicenseRecoverReadOnlyCodeEvidence.unassessed("当前组件尚无代码结构对照");
         LicenseRecoverReadOnlyDotNetCatalog.Assessment protocol=null;
         LicenseRecoverReadOnlyDotNetCatalog.ModeRelations modeRelations=LicenseRecoverReadOnlyDotNetCatalog.ModeRelations.unassessed();
+        boolean artifactObservationStable=false;
         String reason = codeState.evidence + "；"
                 + (runtime == LicenseRecoverReadOnlyPatchScanner.Runtime.JAVA
                 ? "RegisterMain 构造/初始化及 checkReInfo 传递副作用尚未完整证明只读"
@@ -254,6 +270,7 @@ public final class LicenseRecoverReadOnlyInspection {
                         state=LicenseRecoverLicenseState.combineLocalObservation(accepted,finalCode);
                     else state=finalCode;
                     reason=accepted.evidence;
+                    artifactObservationStable=true;
                 } catch(Changed | LicenseRecoverReadOnlyDotNetCatalog.Changed | NoSuchFileException ex) {
                     protocol=null;
                     modeRelations=LicenseRecoverReadOnlyDotNetCatalog.ModeRelations.revoked();
@@ -270,7 +287,7 @@ public final class LicenseRecoverReadOnlyInspection {
             }
         }
         if(state.isScanError())codeEvidence=LicenseRecoverReadOnlyCodeEvidence.unassessed("扫描失败，代码结构证据未确认");
-        return new Result(root,version,runtime.name(),state,artifacts,reason,protocol,codeEvidence,codeComparisonEvidence,acceptanceEvidence,modeRelations);
+        return new Result(root,version,runtime.name(),state,artifacts,reason,protocol,codeEvidence,codeComparisonEvidence,acceptanceEvidence,modeRelations,artifactObservationStable);
     }
 
     /** An incomplete or changed artifact observation cannot establish an acceptance result. */
@@ -336,7 +353,11 @@ public final class LicenseRecoverReadOnlyInspection {
         return new Artifact(root.toPath().toAbsolutePath().normalize().relativize(p.toAbsolutePath().normalize())
                 .toString().replace('\\','/'),hash.toString(),format,after.size());
     }
-    private static String jarFormat(Path p) throws IOException {
+    static String jarFormat(Path p) throws IOException, java.security.NoSuchAlgorithmException {
+        Map<String,byte[]> classes=new TreeMap<>();
+        long remaining=32L*1024*1024;
+        byte[] buffer=new byte[8192];
+        MessageDigest digest=MessageDigest.getInstance("SHA-256");
         int max=0,count=0;
         try(JarFile jar=new JarFile(p.toFile(),false)) {
             Enumeration<JarEntry> entries=jar.entries(); Set<String> names=new HashSet<String>();
@@ -345,17 +366,40 @@ public final class LicenseRecoverReadOnlyInspection {
                 if(!names.add(e.getName()))throw new IOException("duplicate-jar-entry");
                 if(!e.getName().endsWith(".class"))continue;
                 if(++count>100000)throw new IOException("class-limit");
-                try(DataInputStream in=new DataInputStream(jar.getInputStream(e))) {
+                digest.reset();
+                try(DataInputStream in=new DataInputStream(new java.security.DigestInputStream(jar.getInputStream(e),digest))) {
                     if(in.readInt()!=0xcafebabe)throw new IOException("class-header");
                     in.readUnsignedShort();int major=in.readUnsignedShort();
                     if(major<45||major>100)throw new IOException("class-version");
                     max=Math.max(max,major);
+                    if(count>4096 || e.getSize()<8 || e.getSize()>remaining) remaining=-1;
+                    if(remaining>=0) {
+                        long bytes=8;
+                        for(int n;(n=in.read(buffer))!=-1;) {
+                            bytes+=n;
+                            if(bytes>e.getSize())throw new IOException("class-size");
+                        }
+                        if(bytes!=e.getSize())throw new IOException("class-size");
+                        remaining-=bytes;
+                        classes.put(e.getName(),digest.digest());
+                    }
                 }
             }
         }
         if(count==0)throw new IOException("no-class-evidence");
+        String suffix="; header-only";
+        if(remaining>=0 && classes.containsKey("itmc/regedit/RegisterMain.class")) {
+            digest.reset();
+            for(Map.Entry<String,byte[]> entry:classes.entrySet()) {
+                byte[] name=entry.getKey().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                digest.update(java.nio.ByteBuffer.allocate(4).putInt(name.length).array());
+                digest.update(name);
+                digest.update(entry.getValue());
+            }
+            suffix="; class-set="+Base64.getEncoder().encodeToString(digest.digest());
+        }
         return "JAR/class-major-max="+max+"; minimum-Java="+(max<=48?"1."+(max-44):String.valueOf(max-44))
-                +"; classes="+count+"; header-only";
+                +"; classes="+count+suffix;
     }
     private static String classFormat(Path p)throws IOException {
         try(DataInputStream in=new DataInputStream(Files.newInputStream(p,StandardOpenOption.READ,LinkOption.NOFOLLOW_LINKS))) {
@@ -387,6 +431,12 @@ public final class LicenseRecoverReadOnlyInspection {
             for(Path p:dirs)if(Files.isDirectory(p,LinkOption.NOFOLLOW_LINKS))children.add(p.toFile());
         }
         Collections.sort(children);
-        for(File child:children)System.out.println(inspect(child).toJson());
+        List<Result> results=new ArrayList<Result>();
+        for(File child:children)results.add(inspect(child));
+        Map<String,Integer> counts=LicenseRecoverReadOnlyModuleGrouping.counts(results);
+        for(Result result:results) {
+            String key=LicenseRecoverReadOnlyModuleGrouping.key(result);
+            System.out.println(result.toJson(key==null?0:counts.get(key)));
+        }
     }
 }

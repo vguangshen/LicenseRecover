@@ -46,13 +46,22 @@ public final class LicenseRecoverReadOnlyJavaCodeEvidenceTest {
             check(matched.evidenceSource.equals(SOURCE)&&matched.readOnlyAudited,"reference source and readonly audit retained");
             check(hash.equals(matched.componentHashes.get("WEB-INF/lib/ITMCReg.jar")),
                     "reference proof carries its root-relative content receipt");
+            Path nestedRoot=temp.resolve("nested"),nestedLib=nestedRoot.resolve("WEB-INF/WEB-INF/lib");
+            Files.createDirectories(nestedLib);
+            Path nestedJar=nestedLib.resolve("ITMCReg-v.jar");writeFakeJar(nestedJar);
+            LicenseRecoverReadOnlyCodeEvidence nested=review(nestedRoot,hash(nestedJar),null);
+            check(nested.component==LicenseRecoverReadOnlyCodeEvidence.Component.REFERENCE_COMPONENT_MATCH
+                            &&hash(nestedJar).equals(nested.componentHashes.get("WEB-INF/WEB-INF/lib/ITMCReg-v.jar")),
+                    "nested Java layout uses its actual root-relative module receipt");
             boolean immutable=false;try{matched.componentHashes.clear();}catch(UnsupportedOperationException expected){immutable=true;}
             check(immutable,"component receipts cannot be changed after proof");
             check(LicenseRecoverReadOnlyJavaCodeEvidence.inspect(root.toFile()).component
                     ==LicenseRecoverReadOnlyCodeEvidence.Component.UNASSESSED,
                     "fake success method names and constants cannot match the fixed production J1 baseline");
             check(System.getProperty("lr.java-code-evidence-target")==null,"component comparison never initializes target class");
-            check(review(root,repeat('0',64),null).component==LicenseRecoverReadOnlyCodeEvidence.Component.UNASSESSED,
+            LicenseRecoverReadOnlyCodeEvidence unmatched=review(root,repeat('0',64),null);
+            check(unmatched.component==LicenseRecoverReadOnlyCodeEvidence.Component.UNASSESSED
+                            &&hash.equals(unmatched.componentHashes.get("WEB-INF/lib/ITMCReg.jar")),
                     "unknown component is not a Patch candidate or original");
 
             FileTime oldTime=Files.getLastModifiedTime(jar);
@@ -76,7 +85,9 @@ public final class LicenseRecoverReadOnlyJavaCodeEvidenceTest {
                     "same-file alias under a different JAR name revokes reference");
             Files.delete(alias);
             writeFakeJar(alias);
-            check(review(root,hash,null).component==LicenseRecoverReadOnlyCodeEvidence.Component.UNASSESSED,
+            LicenseRecoverReadOnlyCodeEvidence shadowed=review(root,hash,null);
+            check(shadowed.component==LicenseRecoverReadOnlyCodeEvidence.Component.UNASSESSED
+                            &&shadowed.componentHashes.isEmpty(),
                     "registration entry in a differently named JAR also makes component selection ambiguous");
             Files.delete(alias);
             try(JarOutputStream output=new JarOutputStream(Files.newOutputStream(alias))) {

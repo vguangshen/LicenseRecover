@@ -65,7 +65,9 @@ public final class LicenseRecoverReadOnlyJavaMachineIdentity {
                 }catch(IOException ignored){ }
             },"LicenseRecover-JavaVolumeIdentity");
             pump.setDaemon(true);pump.start();
-            if(!process.waitFor(3000,TimeUnit.MILLISECONDS)){process.destroyForcibly();return unknown("Java 本机身份独立读取超时");}
+            // PowerShell startup can exceed three seconds under normal Windows load.
+            // Keep a bounded read without turning a slow, successful primary rule into unknown.
+            if(!process.waitFor(8000,TimeUnit.MILLISECONDS)){process.destroyForcibly();return unknown("Java 本机身份独立读取超时");}
             pump.join(300);
             if(process.exitValue()!=0||pump.isAlive()||overflow[0])return unknown("Java 本机身份独立读取未完成");
             synchronized(bytes){return parse(bytes.toByteArray());}

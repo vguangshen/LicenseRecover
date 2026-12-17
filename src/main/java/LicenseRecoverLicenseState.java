@@ -160,11 +160,19 @@ public final class LicenseRecoverLicenseState {
     }
 
     public enum VisualStatus {
-        VERIFIED_USABLE, NO_LOCAL_RECORD, NATIVE_INVALID, SCAN_ERROR, UNVERIFIED, AUTHORIZATION_REJECTED
+        VERIFIED_USABLE, NATIVE_VALID_ONLY, LOCAL_EVIDENCE_ONLY, CODE_PATCHED_ONLY, NO_LOCAL_RECORD, NATIVE_INVALID,
+        SCAN_ERROR, UNVERIFIED, AUTHORIZATION_REJECTED
     }
 
     private static final String USABLE_LABEL = "授权可用";
-    private static final String USABLE_MACHINE_MISMATCH_LABEL = "授权可用（机器标识未匹配）";
+    private static final String NATIVE_VALID_ONLY_LABEL = "原生校验通过（入口待核）";
+    private static final String LOCAL_SATISFIED_LABEL = "本地条件满足（入口待核）";
+    private static final String LOCAL_MACHINE_MISMATCH_LABEL = "本地条件部分满足（机器标识未匹配，入口待核）";
+    private static final String PATCH_ONLY_LABEL = "代码已确认 Patch（入口待核）";
+    private static final String NATIVE_INVALID_LABEL = "原生校验无效（其他方式待核）";
+    private static final String PATCHED_NATIVE_INVALID_LABEL = "原生校验无效（代码已 Patch，入口待核）";
+    private static final String PATCHED_ENTRY_REJECTED_LABEL = "授权入口拒绝（代码已 Patch）";
+    private static final String HISTORICAL_MACHINE_MISMATCH_LABEL = "授权可用（机器标识未匹配）";
     private static final String NO_LOCAL_RECORD_LABEL = "无本地授权（其他方式待核）";
 
     /** A failed evidence channel is an inspection error, not a license verdict. */
@@ -176,12 +184,12 @@ public final class LicenseRecoverLicenseState {
     public VisualStatus visualStatus() {
         if (isScanError()) return VisualStatus.SCAN_ERROR;
         if (acceptance == Acceptance.VERIFIED_REJECTED) return VisualStatus.AUTHORIZATION_REJECTED;
-        if (authorization == Authorization.VERIFIED_VALID
-                || codeIntegrity == CodeIntegrity.CONFIRMED_PATCHED
-                || acceptance == Acceptance.VERIFIED_USABLE) return VisualStatus.VERIFIED_USABLE;
+        if (acceptance == Acceptance.VERIFIED_USABLE) return VisualStatus.VERIFIED_USABLE;
         if (authorization == Authorization.VERIFIED_INVALID) return VisualStatus.NATIVE_INVALID;
+        if (authorization == Authorization.VERIFIED_VALID) return VisualStatus.NATIVE_VALID_ONLY;
+        if (codeIntegrity == CodeIntegrity.CONFIRMED_PATCHED) return VisualStatus.CODE_PATCHED_ONLY;
         if (localCondition == LocalCondition.SATISFIED || localCondition == LocalCondition.SATISFIED_EXCEPT_MACHINE)
-            return VisualStatus.VERIFIED_USABLE;
+            return VisualStatus.LOCAL_EVIDENCE_ONLY;
         if (localCondition == LocalCondition.NO_RECORD) return VisualStatus.NO_LOCAL_RECORD;
         return VisualStatus.UNVERIFIED;
     }
@@ -193,45 +201,51 @@ public final class LicenseRecoverLicenseState {
     public static VisualStatus visualStatus(String label) {
         if (label == null) return VisualStatus.UNVERIFIED;
         if ("检测失败".equals(label)) return VisualStatus.SCAN_ERROR;
+        if (NATIVE_VALID_ONLY_LABEL.equals(label)||"已验证激活".equals(label)
+                || "已验证激活（代码已 Patch）".equals(label)) return VisualStatus.NATIVE_VALID_ONLY;
+        if (LOCAL_SATISFIED_LABEL.equals(label)||LOCAL_MACHINE_MISMATCH_LABEL.equals(label)
+                || HISTORICAL_MACHINE_MISMATCH_LABEL.equals(label)) return VisualStatus.LOCAL_EVIDENCE_ONLY;
+        if (PATCH_ONLY_LABEL.equals(label)||"已确认 Patch（授权未验证）".equals(label))
+            return VisualStatus.CODE_PATCHED_ONLY;
         if (USABLE_LABEL.equals(label)
-                || USABLE_MACHINE_MISMATCH_LABEL.equals(label)
-                || "已验证激活".equals(label)
-                || "已验证激活（代码已 Patch）".equals(label)
-                || "已验证未激活（代码已 Patch）".equals(label)
-                || "已确认 Patch（授权未验证）".equals(label)
                 || "授权检查通过（代码已 Patch）".equals(label)
                 || "当前入口条件通过（来源未确认）".equals(label)
                 || "授权检查通过（激活或 Patch）".equals(label)) return VisualStatus.VERIFIED_USABLE;
-        if ("已验证未激活".equals(label)) return VisualStatus.NATIVE_INVALID;
+        if (NATIVE_INVALID_LABEL.equals(label)||"已验证未激活".equals(label)
+                ||"已验证未激活（代码已 Patch）".equals(label)
+                || PATCHED_NATIVE_INVALID_LABEL.equals(label))
+            return VisualStatus.NATIVE_INVALID;
         if (NO_LOCAL_RECORD_LABEL.equals(label)) return VisualStatus.NO_LOCAL_RECORD;
         if ("当前入口条件拒绝（原生状态待核）".equals(label)
-                || "授权入口拒绝（代码已 Patch）".equals(label)
+                || PATCHED_ENTRY_REJECTED_LABEL.equals(label)
                 || "授权入口明确拒绝（未激活）".equals(label)) return VisualStatus.AUTHORIZATION_REJECTED;
         return VisualStatus.UNVERIFIED;
     }
 
     public static boolean selectedByDefault(String label) {
-        return selectedByDefault(visualStatus(label));
+        // Batch rows use the exact current display label. Historical labels
+        // cannot establish a complete current-entry rejection on their own.
+        return "当前入口条件拒绝（原生状态待核）".equals(label);
     }
 
     public boolean selectedByDefault() {
-        return selectedByDefault(visualStatus());
-    }
-
-    private static boolean selectedByDefault(VisualStatus status) {
-        return status != VisualStatus.VERIFIED_USABLE && status != VisualStatus.SCAN_ERROR;
+        return !isScanError() && acceptance == Acceptance.VERIFIED_REJECTED
+                && codeIntegrity != CodeIntegrity.CONFIRMED_PATCHED;
     }
 
     public String display() {
         switch (visualStatus()) {
             case SCAN_ERROR: return "检测失败";
-            case VERIFIED_USABLE: return acceptance == Acceptance.UNVERIFIED
-                    && authorization == Authorization.UNVERIFIED && codeIntegrity != CodeIntegrity.CONFIRMED_PATCHED
-                    && localCondition == LocalCondition.SATISFIED_EXCEPT_MACHINE
-                    ? USABLE_MACHINE_MISMATCH_LABEL : USABLE_LABEL;
+            case VERIFIED_USABLE: return USABLE_LABEL;
+            case NATIVE_VALID_ONLY: return NATIVE_VALID_ONLY_LABEL;
+            case LOCAL_EVIDENCE_ONLY: return localCondition == LocalCondition.SATISFIED_EXCEPT_MACHINE
+                    ? LOCAL_MACHINE_MISMATCH_LABEL : LOCAL_SATISFIED_LABEL;
+            case CODE_PATCHED_ONLY: return PATCH_ONLY_LABEL;
             case NO_LOCAL_RECORD: return NO_LOCAL_RECORD_LABEL;
-            case AUTHORIZATION_REJECTED: return "当前入口条件拒绝（原生状态待核）";
-            case NATIVE_INVALID: return "已验证未激活";
+            case AUTHORIZATION_REJECTED: return codeIntegrity == CodeIntegrity.CONFIRMED_PATCHED
+                    ? PATCHED_ENTRY_REJECTED_LABEL : "当前入口条件拒绝（原生状态待核）";
+            case NATIVE_INVALID: return codeIntegrity == CodeIntegrity.CONFIRMED_PATCHED
+                    ? PATCHED_NATIVE_INVALID_LABEL : NATIVE_INVALID_LABEL;
             default: break;
         }
         switch(localCondition) {

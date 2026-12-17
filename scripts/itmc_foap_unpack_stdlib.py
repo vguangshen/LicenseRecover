@@ -114,7 +114,7 @@ def method_fields(pe):
     if not n:raise ValueError('empty MethodDef table')
     return [p+i*sizes[6] for i in range(n)]
 
-def method_length(b):
+def method_length(b, allow_aligned_zero_padding=False):
     if not b:raise ValueError('empty MethodBody')
     kind=b[0]&3
     if kind==2:total=1+(b[0]>>2)
@@ -138,7 +138,12 @@ def method_length(b):
                 if not sectkind&0x80:break
                 total=align(total,4)
     else:raise ValueError('unsupported CIL method header type')
-    if total!=len(b):raise ValueError('MethodBody length mismatch: %d != %d'%(total,len(b)))
+    if total!=len(b):
+        # Some FOAP records pad the validated CIL/EH body to a four-byte
+        # boundary before the VBPD trailer. Never trim arbitrary trailing data.
+        if not (allow_aligned_zero_padding and total<len(b)
+                and align(total,4)==len(b) and b[total:]==b'\0'*(len(b)-total)):
+            raise ValueError('MethodBody length mismatch: %d != %d'%(total,len(b)))
     return total
 
 def records(pe,methods):
@@ -168,7 +173,7 @@ def records(pe,methods):
             for tok,src_off,length,_,_ in result[:min(16,len(result))]:
                 decrypted=rc4(b[src_off:src_off+length])
                 if not decrypted.endswith(b'VBPD'):raise ValueError('bad encrypted trailer')
-                method_length(decrypted[:-4])
+                method_length(decrypted[:-4],allow_aligned_zero_padding=True)
             candidates.append((off,result))
         except (ValueError,struct.error):continue
     if not candidates:raise ValueError('no valid FOAP record table found')
@@ -179,12 +184,14 @@ def restore(src,dst, report):
     raw=src.read_bytes();pe=PE(raw)
     method_offsets=method_fields(pe)
     off,records_list=records(pe,method_offsets)
-    decoded=[]
+    decoded=[];padded_records=0
     for tok,src_off,length,aux,mode in records_list:
         content=rc4(raw[src_off:src_off+length])
         if not content.endswith(b'VBPD'):raise ValueError('invalid decrypted trailer for 0x%08X'%tok)
-        method_length(content[:-4])
-        decoded.append((tok,content[:-4]))
+        body=content[:-4]
+        used=method_length(body,allow_aligned_zero_padding=True)
+        if used!=len(body):padded_records+=1
+        decoded.append((tok,body[:used]))
     last=pe.sections[-1];name,vs,va,rs,ro,header_off=last
     if ro+rs!=len(raw):raise ValueError('PE overlay/trailing bytes present; refusing to rewrite')
     out=bytearray(raw)
@@ -219,7 +226,8 @@ def restore(src,dst, report):
       'input':src.name,'input_sha256':hashlib.sha256(raw).hexdigest(),
       'output':dst.name,'output_sha256':hashlib.sha256(out).hexdigest(),
       'foap_offset':hex(off),'methoddef_count':len(method_offsets),
-      'restored_method_count':len(decoded),'restored_body_bytes':appends,
+      'restored_method_count':len(decoded),'trimmed_zero_padding_records':padded_records,
+      'restored_body_bytes':appends,
       'output_size_bytes':len(out),'new_size_of_image':u32(out,pe.opt+56),
       'validation':'all encrypted records decoded; CIL body/EH lengths verified; output MethodDef.RVA re-checked',
       'runtime_authorization_tested':False

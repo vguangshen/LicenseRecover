@@ -4,7 +4,7 @@
 
 ## 两种检测入口，共享证据模型
 
-Java 与 .NET 仍各有一个公共扫描入口。授权接受、组件代码事实及原版/Patch 完整对照分别报告。绿色是用户选择的共用展示：已审入口通过、独立原生有效或可信 Patch 均可绿色，但标签、`authorization`、`codeIntegrity` 与代码证据不会互相推断。
+Java 与 .NET 仍各有一个公共扫描入口。授权接受、组件代码事实及原版/Patch 完整对照分别报告。本文记录 2026-11-03 当时的共用绿色展示：已审入口通过、独立原生有效或可信 Patch 均可绿色，但标签、`authorization`、`codeIntegrity` 与代码证据不会互相推断。当前展示已改为仅完整入口通过显示绿色；原生有效或 Patch 来源而入口待核分别使用蓝色、紫色，见[当前状态语义](LICENSE_STATE_DETECTION_DESIGN.md)。
 
 `LicenseRecoverReadOnlyCodeEvidence` 区分当前静态门槛放行、用户来源限定的注册组件原版对照、严格方法替换候选及未评估。组件结论带应用根相对路径与哈希回执；最终协调器将其与本次 Artifact 观测核对，避免把另一次读取的组件证据拼接进当前结果。静态放行与替换候选均不自动产生 `CONFIRMED_PATCHED`。
 

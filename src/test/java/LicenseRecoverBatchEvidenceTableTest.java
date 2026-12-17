@@ -27,7 +27,7 @@ public final class LicenseRecoverBatchEvidenceTableTest {
             try { inspectTable(args); }
             catch (Exception failure) { throw new RuntimeException(failure); }
         });
-        System.out.println("PASS: unified usable status; sorted code evidence, reasons and tooltips");
+        System.out.println("PASS: entry, native and Patch statuses stay distinct; sorted evidence and tooltips");
     }
 
     private static void inspectTable(String[] args) throws Exception {
@@ -45,7 +45,9 @@ public final class LicenseRecoverBatchEvidenceTableTest {
         JPanel results = (JPanel) ((java.awt.BorderLayout) panel.getLayout())
                 .getLayoutComponent(java.awt.BorderLayout.CENTER);
         javax.swing.JLabel legend = (javax.swing.JLabel) results.getComponent(1);
-        check(legend.getText().contains("绿色=授权可用")
+        check(legend.getText().contains("绿色=入口可用")
+                        && legend.getText().contains("蓝色=局部或原生证据")
+                        && legend.getText().contains("紫色=Patch 证据")
                         && legend.getText().contains("白色=原生无效或无本地授权记录")
                         && legend.getText().contains("琥珀=入口拒绝"),
                 "visible legend must agree with independent evidence categories");
@@ -54,10 +56,10 @@ public final class LicenseRecoverBatchEvidenceTableTest {
         JTable table = (JTable) field.get(gui);
         DefaultTableModel model = (DefaultTableModel) table.getModel();
         check(table.convertColumnIndexToModel(2) == 8, "authorization state must immediately follow application");
-        check(table.convertColumnIndexToModel(3) == 12 && table.convertColumnIndexToModel(4) == 9,
-                "code evidence and reason must immediately follow authorization state");
+        check(table.convertColumnIndexToModel(3) == 12 && table.convertColumnIndexToModel(4) == 13
+                        && table.convertColumnIndexToModel(5) == 9, "evidence, peers and reason remain visible");
         check("授权状态".equals(table.getColumnName(2)) && "代码证据".equals(table.getColumnName(3))
-                        && "检测原因".equals(table.getColumnName(4)),
+                        && "同系列识别".equals(table.getColumnName(4)) && "检测原因".equals(table.getColumnName(5)),
                 "visible column headers must describe evidence");
         check("授权状态".equals(model.getColumnName(8)) && "检测原因".equals(model.getColumnName(9)),
                 "inspection model indices must remain compatible");
@@ -92,28 +94,38 @@ public final class LicenseRecoverBatchEvidenceTableTest {
         table.getRowSorter().setSortKeys(Collections.singletonList(new RowSorter.SortKey(1, SortOrder.ASCENDING)));
         table.setSize(1120, 300);
         table.doLayout();
-        Color nativeGreen = color(table, 0, 2);
+        Color nativeBlue = color(table, 0, 2);
         Color acceptedGreen = color(table, 1, 2);
-        Color patchGreen = color(table, 2, 2);
+        Color patchPurple = color(table, 2, 2);
         check(new Color(205, 239, 210).equals(acceptedGreen)
-                        && nativeGreen.equals(acceptedGreen) && patchGreen.equals(acceptedGreen),
-                "all verified usable rows share the same green background");
-        check("授权可用".equals(statuses[0]) && statuses[0].equals(statuses[1]) && statuses[0].equals(statuses[2]),
-                "all verified usable rows share the same status text");
-        check(Color.WHITE.equals(color(table, 3, 2)), "verified native invalid remains white");
+                        && new Color(224, 236, 250).equals(nativeBlue)
+                        && new Color(236, 230, 247).equals(patchPurple),
+                "only the accepted entry is green; native and Patch evidence stay distinct");
+        check("授权可用".equals(statuses[1]) && statuses[0].contains("入口待核")
+                        && statuses[2].contains("入口待核")
+                        && !LicenseRecoverLicenseState.selectedByDefault(statuses[0])
+                        && !LicenseRecoverLicenseState.selectedByDefault(statuses[2]),
+                "native and Patch evidence do not claim complete entry acceptance or trigger recovery");
+        check(Color.WHITE.equals(color(table, 3, 2)) && statuses[3].contains("其他方式待核"),
+                "native invalidity remains white without claiming all entry paths reject");
         check(new Color(241, 243, 246).equals(color(table, 4, 2)), "unknown evidence remains gray");
         check(new Color(165, 45, 45).equals(color(table, 5, 2)), "read error remains red");
         check(new Color(255, 244, 214).equals(color(table, 6, 2)),
                 "audited entry rejection is amber, not native-invalid white");
-        check(acceptedGreen.equals(color(table, 7, 2)) && statuses[1].equals(statuses[7])
-                        && !LicenseRecoverLicenseState.selectedByDefault(statuses[7]),
-                "passed local conditions use the common green status and stay clear of bulk recovery by default");
+        Color localBlue = new Color(224, 236, 250);
+        check(localBlue.equals(color(table, 7, 2)) && statuses[7].contains("入口待核")
+                        && !statuses[1].equals(statuses[7])&&!LicenseRecoverLicenseState.selectedByDefault(statuses[7]),
+                "passed local conditions remain visually separate from accepted entries and avoid automatic recovery");
         check(Color.WHITE.equals(color(table, 8, 2)) && !statuses[3].equals(statuses[8])
-                        && LicenseRecoverLicenseState.selectedByDefault(statuses[8]),
-                "no local record displays white with a distinct label and remains selected by default");
-        check(acceptedGreen.equals(color(table, 9, 2)) && statuses[9].contains("机器标识未匹配")
+                        && !LicenseRecoverLicenseState.selectedByDefault(statuses[8]),
+                "no local record displays white but requires explicit selection because other paths may accept");
+        check(LicenseRecoverLicenseState.selectedByDefault(statuses[6])
+                        && !LicenseRecoverLicenseState.selectedByDefault(statuses[3])
+                        && !LicenseRecoverLicenseState.selectedByDefault(statuses[4]),
+                "only complete reviewed entry rejection is preselected; native invalidity and unknown are not");
+        check(localBlue.equals(color(table, 9, 2)) && statuses[9].contains("机器标识未匹配")
                         && !LicenseRecoverLicenseState.selectedByDefault(statuses[9]),
-                "audited local pass except machine identity uses green and displays the mismatch");
+                "local conditions except machine identity remain blue and avoid automatic recovery");
         check(acceptedGreen.equals(color(table, 1, 0)), "checkbox uses the sorted row's evidence color");
         int acceptedViewRow = table.convertRowIndexToView(1);
         table.setRowSelectionInterval(acceptedViewRow, acceptedViewRow);
@@ -125,6 +137,27 @@ public final class LicenseRecoverBatchEvidenceTableTest {
         check(tooltip.contains("按当前只读证据归为授权可用")
                         && tooltip.contains("synthetic-current-evidence-1")&&tooltip.contains("synthetic-code-evidence-1"),
                 "sorted acceptance tooltip must include precise scope and current detection reason");
+        int localViewRow=table.convertRowIndexToView(7);
+        java.awt.Rectangle localCell=table.getCellRect(localViewRow,2,true);
+        String localTooltip=table.getToolTipText(new MouseEvent(table,MouseEvent.MOUSE_MOVED,
+                System.currentTimeMillis(),0,localCell.x+2,localCell.y+2,0,false));
+        check(localTooltip.contains("本地授权条件有独立证据")
+                        && localTooltip.contains("完整网站入口待核")
+                        && localTooltip.contains("原生授权与代码来源见各自证据列")
+                        && !localTooltip.contains("Patch 来源待核"),
+                "a blue local result explains its limited scope without presuming other evidence channels");
+        int nativeViewRow=table.convertRowIndexToView(0);
+        java.awt.Rectangle nativeCell=table.getCellRect(nativeViewRow,2,true);
+        String nativeTooltip=table.getToolTipText(new MouseEvent(table,MouseEvent.MOUSE_MOVED,
+                System.currentTimeMillis(),0,nativeCell.x+2,nativeCell.y+2,0,false));
+        check(nativeTooltip.contains("原生校验独立通过")&&nativeTooltip.contains("完整网站入口待核"),
+                "a native-only result explains its limited scope");
+        int patchViewRow=table.convertRowIndexToView(2);
+        java.awt.Rectangle patchCell=table.getCellRect(patchViewRow,2,true);
+        String patchTooltip=table.getToolTipText(new MouseEvent(table,MouseEvent.MOUSE_MOVED,
+                System.currentTimeMillis(),0,patchCell.x+2,patchCell.y+2,0,false));
+        check(patchTooltip.contains("Patch 来源确认")&&patchTooltip.contains("当前授权入口"),
+                "a Patch-only result explains its limited scope");
         if (args.length == 1) {
             // A real displayed JTable installs its header from addNotify(). This
             // offscreen preview has no peer, so attach that same header explicitly.

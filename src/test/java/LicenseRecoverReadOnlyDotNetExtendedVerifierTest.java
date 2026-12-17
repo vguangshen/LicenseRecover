@@ -50,7 +50,7 @@ public final class LicenseRecoverReadOnlyDotNetExtendedVerifierTest {
         LicenseRecoverLicenseState.VisualStatus visual=local==LicenseRecoverLicenseState.LocalCondition.NO_RECORD
                 ?LicenseRecoverLicenseState.VisualStatus.NO_LOCAL_RECORD
                 :local==LicenseRecoverLicenseState.LocalCondition.SATISFIED||local==LicenseRecoverLicenseState.LocalCondition.SATISFIED_EXCEPT_MACHINE
-                ?LicenseRecoverLicenseState.VisualStatus.VERIFIED_USABLE:LicenseRecoverLicenseState.VisualStatus.UNVERIFIED;
+                ?LicenseRecoverLicenseState.VisualStatus.LOCAL_EVIDENCE_ONLY:LicenseRecoverLicenseState.VisualStatus.UNVERIFIED;
         if(r.state.visualStatus()!=visual)throw new AssertionError("local result has the wrong visual category");
         checks++;
     }

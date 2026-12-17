@@ -39,6 +39,15 @@ public final class LicenseRecoverReadOnlyJavaVerifierTest {
             check(Arrays.equals(code, Files.readAllBytes(one)), "no target execution or rewrite");
             check(!accepted(LicenseRecoverReadOnlyJavaVerifier.verify(app.toFile())), "synthetic receipt cannot enter production registry");
 
+            Files.delete(web);
+            LicenseRecoverReadOnlyJavaVerifier.Profile annotationWired =
+                    LicenseRecoverReadOnlyJavaVerifier.snapshot(app).fixtureProfile();
+            check(accepted(inspect(app, annotationWired)),
+                    "a reviewed annotation-wired build can have no web.xml");
+            Files.write(web, "synthetic reviewed listener".getBytes(StandardCharsets.UTF_8));
+            check(!accepted(inspect(app, annotationWired)),
+                    "adding web.xml invalidates a reviewed annotation-wired receipt");
+
             Files.write(app.resolve("config.xml"), "PRIVATE_SENTINEL license payload".getBytes(StandardCharsets.UTF_8));
             Files.write(classes.resolve("database.properties"), "PRIVATE_SENTINEL password".getBytes(StandardCharsets.UTF_8));
             check(!accepted(inspect(app, proof)), "new classpath resource cannot inherit an audited bootstrap proof");

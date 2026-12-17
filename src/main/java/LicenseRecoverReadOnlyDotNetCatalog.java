@@ -17,7 +17,7 @@ public final class LicenseRecoverReadOnlyDotNetCatalog {
     enum LocalFormat { FIXED_MARKET_RECORD, PROTECTED_VM, RECOVERED_FIXED_FIELDS }
     static final class UpperBinding {
         final String web,registration,product,cryptoFile,cryptoHash,jsonHash,logHash,compatibilityHash;
-        final boolean positiveEntryAudited;final String auditGap;
+        final boolean positiveEntryAudited,wmicOverrideAudited;final String auditGap;
         UpperBinding(String web,String registration,String product,String file,String crypto,String json,String log) {
             this(web,registration,product,file,crypto,json,log,true,"");
         }
@@ -31,10 +31,14 @@ public final class LicenseRecoverReadOnlyDotNetCatalog {
         }
         UpperBinding(String web,String registration,String product,String file,String crypto,String json,String log,
                 boolean positiveEntryAudited,String auditGap,String compatibilityHash) {
+            this(web,registration,product,file,crypto,json,log,positiveEntryAudited,auditGap,compatibilityHash,true);
+        }
+        UpperBinding(String web,String registration,String product,String file,String crypto,String json,String log,
+                boolean positiveEntryAudited,String auditGap,String compatibilityHash,boolean wmicOverrideAudited) {
             this.web=web;this.registration=registration;this.product=product;cryptoFile=file;
             cryptoHash=crypto;jsonHash=json;logHash=log;
             this.compatibilityHash=compatibilityHash;
-            this.positiveEntryAudited=positiveEntryAudited;this.auditGap=auditGap;
+            this.positiveEntryAudited=positiveEntryAudited;this.auditGap=auditGap;this.wmicOverrideAudited=wmicOverrideAudited;
             if(!positiveEntryAudited&&(auditGap==null||auditGap.trim().isEmpty()))throw new IllegalArgumentException("local audit requires an explicit entry gap");
         }
         boolean matches(Map<String,String> h) {
@@ -58,11 +62,14 @@ public final class LicenseRecoverReadOnlyDotNetCatalog {
     private static final String MODE_WEB_A="929d67295961ed453202e4ea44bbeb2614543b7212c50717d58a455558067be4";
     private static final String MODE_WEB_B="07183f09c19b69c5c4ddcdcb43ad4b8d91cf56f629f6a3d7d675dfc84f761079";
     private static final String MODE_WEB_C="d22c923d7f11b084e2839b3d0d6ee572e06ad5d41200ff6c8215757f54e7501e";
+    private static final String MODE_WEB_YS01="1790526c91b0dc51aa914d80604e600175cfb3d8899c8299bb3b2c85684b9b20";
+    private static final String MODE_WEB_YX030101="5c3809276ca5e804d553d3a1c5284c14018a2d37995ee84910d2d22751747f46";
+    private static final String MODE_DB_YX030101="b861c7295c52d13959cafc8099a48e8257e74cb79d56c0342170788f06e3ba26";
     private static final String JSON6="78bedd9fce877a71a8d8ff9a813662d8248361e46705c4ef7afc61d440ff2eeb";
     private static final String JSON7="9eca2c5ed187b5e1319c359aabf8382992131efe1854b899c23a93fe227496e3";
     private static final String LOG_OLD="af5610c515d2244db98c662636264c8177e89b1afe407f88fd18a41d66f6e7e2";
     private static final String LOG_NEW="124b4cd7d62656698d43d5adc3645eab88199717bb99497549d2c74a26c68e1d";
-    private static final String YX0302_ENTRY_GAP="受保护的注册结果构造及模块初始化待核";
+    private static final String YX0302_ENTRY_GAP="网站构造小写 RegeditInfo 时触及可变原生密钥回调；vb_onload/getJit 对构造结果和 JIT 方法体的实际作用尚未闭合";
     // All three use the SAME JSON/DES predicate. These are evidence/parameter records, not strategies.
     private static final UpperBinding[] UPPER={
         new UpperBinding("16b13b547893b160ef928fd6f06568770da1fdd2326a1dfdd4bc5c54e047562c",
@@ -97,7 +104,15 @@ public final class LicenseRecoverReadOnlyDotNetCatalog {
             "ITMC.DBUtility.dll","dc7e1806270ae5dc54c073f417949f7a3b1f24731e70925d16027e645ce150bc",JSON6,
             "c228ad98c76a3b40bbd1bc950b81feff977646b2b99a21310164d4d310c7ea75",false,
             "受保护的模块初始化及网站入口分派待核",
-            "e684d265332af25ccc3449c38a38f024ecbf87353b9c48710c5ae2b2433c5183")
+            "e684d265332af25ccc3449c38a38f024ecbf87353b9c48710c5ae2b2433c5183"),
+        // Current YX030101: the restored local predicate is equivalent, but the
+        // current Web has a preceding parent candidate and protected native/JIT paths.
+        new UpperBinding(MODE_WEB_YX030101,
+            "dad19a5a7227e2869e4b1c9afea31a203feec8199f5d2f570a9f97dafd0a8932","YX0301",
+            "ITMC.DBUtility.dll","dc7e1806270ae5dc54c073f417949f7a3b1f24731e70925d16027e645ce150bc",JSON6,
+            "c228ad98c76a3b40bbd1bc950b81feff977646b2b99a21310164d4d310c7ea75",false,
+            "当前关系库命中先行父产品候选；其检查、组合后备和原生/JIT 作用尚未闭合",
+            "e684d265332af25ccc3449c38a38f024ecbf87353b9c48710c5ae2b2433c5183",false)
     };
     private static final ExtendedBinding[] EXTENDED={
         new ExtendedBinding("1790526c91b0dc51aa914d80604e600175cfb3d8899c8299bb3b2c85684b9b20",
@@ -115,6 +130,10 @@ public final class LicenseRecoverReadOnlyDotNetCatalog {
         new ExtendedBinding("d22c923d7f11b084e2839b3d0d6ee572e06ad5d41200ff6c8215757f54e7501e",
             "222df2d024efb4b30510af9bf5f552646e4e2f75ea9b3795daa7a279d8a6f725",
             "e684d265332af25ccc3449c38a38f024ecbf87353b9c48710c5ae2b2433c5183",
+            "dc7e1806270ae5dc54c073f417949f7a3b1f24731e70925d16027e645ce150bc",LocalFormat.RECOVERED_FIXED_FIELDS),
+        new ExtendedBinding(MODE_WEB_YX030101,
+            "dad19a5a7227e2869e4b1c9afea31a203feec8199f5d2f570a9f97dafd0a8932",
+            "e684d265332af25ccc3449c38a38f024ecbf87353b9c48710c5ae2b2433c5183",
             "dc7e1806270ae5dc54c073f417949f7a3b1f24731e70925d16027e645ce150bc",LocalFormat.RECOVERED_FIXED_FIELDS)
     };
     private static final String[] COMPONENTS={"config.xml","ITMC.Web.dll","ITMC.Regedit.dll","itmcRegedit.dll",
@@ -122,7 +141,7 @@ public final class LicenseRecoverReadOnlyDotNetCatalog {
     private static final String MODE_DB="Data/db/RegisterVersion.db";
     private static final String[] MODE_FILES={MODE_DB,"Data/db/RegisterVersion-log.db","Data/db/RegisterVersion-tmp.db"};
     private static final int MODE_FILE_LIMIT=16*1024*1024;
-    private static final String[] MODE_CONSUMERS={MODE_WEB_A,MODE_WEB_B,MODE_WEB_C};
+    private static final String[] MODE_CONSUMERS={MODE_WEB_A,MODE_WEB_B,MODE_WEB_C,MODE_WEB_YS01,MODE_WEB_YX030101};
     // Reviewed current data, not keys or executable license overrides. See the independent audit.
     private static final ModeReceipt[] MODE_RECEIPTS={
         new ModeReceipt("MODE-RELATIONS-20261109-1",MODE_WEB_A,LITE,
@@ -160,7 +179,9 @@ public final class LicenseRecoverReadOnlyDotNetCatalog {
                 Map<String,List<String>> parents,List<String> companions) {
             this.status=status;profileId=profile;databaseSHA256=database;currentMode=mode;this.reason=reason;
             auditScope="EXACT_REVIEWED_DATA".equals(status)?"EXACT_REVIEWED_RELATION_DATA_ONLY"
-                    :"MISSING_DATABASE".equals(status)?"REVIEWED_MISSING_DATABASE_BRANCH":"OBSERVATION_ONLY";
+                    :"MISSING_DATABASE".equals(status)?"REVIEWED_MISSING_DATABASE_BRANCH"
+                    :"PARENT_CANDIDATE_PRESENT".equals(status)?"REVIEWED_PARENT_CANDIDATE_ONLY"
+                    :"SELF_PRODUCT_INCLUDED".equals(status)?"REVIEWED_SELF_CANDIDATE_ONLY":"OBSERVATION_ONLY";
             Map<String,List<String>> copy=new LinkedHashMap<String,List<String>>();
             for(Map.Entry<String,List<String>> e:parents.entrySet())copy.put(e.getKey(),Collections.unmodifiableList(new ArrayList<String>(e.getValue())));
             parentModes=Collections.unmodifiableMap(copy);companionFiles=Collections.unmodifiableList(new ArrayList<String>(companions));
@@ -169,7 +190,9 @@ public final class LicenseRecoverReadOnlyDotNetCatalog {
         static ModeRelations revoked(){return modeResult("CHANGED_OR_REVOKED","none","","","读取期间输入或消费组件绑定变化，已撤回模式关系结论",null,Collections.<String>emptyList());}
         public String summary() {
             return "模式关系："+reason+(parentModes.isEmpty()?"":"；先行父产品/模式="+parentModes)
-                    +"；仅为关系数据证据，未验证父产品授权或实际运行顺序";
+                    +("SELF_PRODUCT_INCLUDED".equals(status)
+                        ?"；仅证明代码会列入自身候选，未验证先行父产品或最终入口"
+                        :"；仅为关系数据证据，未验证父产品授权或实际运行顺序");
         }
     }
     private static ModeRelations modeResult(String status,String id,String database,String mode,String reason,
@@ -183,6 +206,17 @@ public final class LicenseRecoverReadOnlyDotNetCatalog {
         mode=mode==null?"":mode;
         List<String> companions=new ArrayList<String>();
         for(int i=1;i<MODE_FILES.length;i++)if(hashes.containsKey(MODE_FILES[i])&&!"absent".equals(hashes.get(MODE_FILES[i])))companions.add(MODE_FILES[i]);
+        // This exact YS01 Web build catches relation-read exceptions, then
+        // GetProVersion always appends its own product and current mode.
+        // A candidate is not an accepted entry: its compatibility module may
+        // initialize native code and interpose JIT methods before CheckReg.
+        if(consumerBinding&&MODE_WEB_YS01.equals(web)&&lite.equals(hashes.get("LiteDB.dll"))) {
+            if(!hashes.containsKey("@mode-observed"))return ModeRelations.unassessed();
+            if(mode.isEmpty())return modeResult("CURRENT_MODE_UNKNOWN","none",dbHash,"",
+                    "YS01 自身产品被加入候选，但当前模式没有可靠来源",null,companions);
+            return modeResult("SELF_PRODUCT_INCLUDED","YS01-self-candidate-20261108",dbHash,mode,
+                    "当前网站始终把 YS01 与当前模式列为候选；先行父产品、原生/JIT 与最终入口仍待核",null,companions);
+        }
         if(!consumerBinding||!modeConsumer(web,consumers)||!lite.equals(hashes.get("LiteDB.dll")))
             return modeResult("UNREVIEWED_CONSUMER","none",dbHash,mode,"当前 Web/LiteDB 消费组件不匹配模式关系审核绑定",null,companions);
         if(!hashes.containsKey("@mode-observed"))return ModeRelations.unassessed();
@@ -190,6 +224,12 @@ public final class LicenseRecoverReadOnlyDotNetCatalog {
         if("absent".equals(database))return modeResult("MISSING_DATABASE","none","",mode,
                 "关系库缺失时直接返回空字典；此路径跳过父产品检查及组合授权导入",null,companions);
         if(mode.isEmpty())return modeResult("CURRENT_MODE_UNKNOWN","none",dbHash,"","当前模式配置缺失、歧义或格式未审核，未选用其他模式的关系",null,companions);
+        // The reviewed current LiteDB image has exactly one validated row. The
+        // restored Web's encrypted version lookup matches it for this mode.
+        // No parent authorization result or secret payload is retained here.
+        if(MODE_WEB_YX030101.equals(web)&&MODE_DB_YX030101.equals(database)&&"YX030101".equals(mode))
+            return modeResult("PARENT_CANDIDATE_PRESENT","YX030101-parent-candidate-20261209",dbHash,mode,
+                    "当前模式精确命中先行父产品候选；其注册检查结果和完整网站入口仍待核",null,companions);
         for(ModeReceipt receipt:receipts)if(receipt.web.equals(web)&&receipt.lite.equals(hashes.get("LiteDB.dll"))
                 &&receipt.database.equals(database)&&receipt.mode.equals(mode))
             return modeResult("EXACT_REVIEWED_DATA",receipt.id,dbHash,mode,

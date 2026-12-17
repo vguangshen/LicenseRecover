@@ -15,7 +15,9 @@ import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.FutureTask;
@@ -73,8 +75,10 @@ public final class LicenseRecoverModernGUI {
     private static final int BATCH_COL_VERIFY = 9;
     private static final int BATCH_COL_STATUS = 10;
     private static final int BATCH_COL_CODE_EVIDENCE = 12;
+    private static final int BATCH_COL_PEERS = 13;
+    private LicenseRecoverReadOnlyModuleGrouping.Peers batchPeers;
     private final DefaultTableModel batchModel = new DefaultTableModel(
-            new String[]{"执行", "应用", "类型 / 授权代际", "SoftVersionID", "授权族", "运行校验ID", "RegStr", "配置目标", "授权状态", "检测原因", "状态", "路径", "代码证据"}, 0) {
+            new String[]{"执行", "应用", "类型 / 授权代际", "SoftVersionID", "授权族", "运行校验ID", "RegStr", "配置目标", "授权状态", "检测原因", "状态", "路径", "代码证据", "同系列识别"}, 0) {
         public boolean isCellEditable(int row, int column) { return column == BATCH_COL_SELECTED && (batchWorker == null || batchWorker.isDone()); }
         public Class<?> getColumnClass(int column) { return column == BATCH_COL_SELECTED ? Boolean.class : String.class; }
     };
@@ -90,8 +94,14 @@ public final class LicenseRecoverModernGUI {
             String meaning;
             if (visual == LicenseRecoverLicenseState.VisualStatus.VERIFIED_USABLE)
                 meaning = "按当前只读证据归为授权可用";
+            else if (visual == LicenseRecoverLicenseState.VisualStatus.NATIVE_VALID_ONLY)
+                meaning = "原生校验独立通过；完整网站入口待核，代码来源见代码证据列";
+            else if (visual == LicenseRecoverLicenseState.VisualStatus.LOCAL_EVIDENCE_ONLY)
+                meaning = "本地授权条件有独立证据；完整网站入口待核；原生授权与代码来源见各自证据列";
+            else if (visual == LicenseRecoverLicenseState.VisualStatus.CODE_PATCHED_ONLY)
+                meaning = "已审 Patch 来源确认；当前授权入口和原生激活状态待核";
             else if (visual == LicenseRecoverLicenseState.VisualStatus.NATIVE_INVALID)
-                meaning = "独立原生校验明确返回授权无效";
+                meaning = "独立原生校验明确返回无效；完整网站入口和其他方式待核";
             else if (visual == LicenseRecoverLicenseState.VisualStatus.NO_LOCAL_RECORD)
                 meaning = "未发现本地授权记录，其他授权方式待核";
             else if (visual == LicenseRecoverLicenseState.VisualStatus.AUTHORIZATION_REJECTED)
@@ -103,6 +113,8 @@ public final class LicenseRecoverModernGUI {
             else meaning = "当前证据不足；未验证不代表未激活";
             String code=String.valueOf(getModel().getValueAt(modelRow,BATCH_COL_CODE_EVIDENCE));
             String tooltip=meaning+"；代码证据："+code+"；检测原因："+reason;
+            if(batchPeers!=null && getModel().getValueAt(modelRow,BATCH_COL_PEERS)!=null)
+                tooltip="同系列识别："+batchPeers.describe(modelRow,true)+"；"+tooltip;
             return "<html><div style='width:680px'>"+tooltip.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;")+"</div></html>";
         }
     };
@@ -122,6 +134,7 @@ public final class LicenseRecoverModernGUI {
     private static final class BatchScanRow {
         final BatchTarget target;
         final Object[] cells;
+        final String[] registrationModuleKey;
         final int completed;
         final int total;
         final int detected;
@@ -129,10 +142,11 @@ public final class LicenseRecoverModernGUI {
         final int errors;
         final String name;
 
-        BatchScanRow(BatchTarget target, Object[] cells, int completed, int total,
+        BatchScanRow(BatchTarget target, Object[] cells, String[] registrationModuleKey, int completed, int total,
                      int detected, int skipped, int errors, String name) {
             this.target = target;
             this.cells = cells;
+            this.registrationModuleKey = registrationModuleKey;
             this.completed = completed;
             this.total = total;
             this.detected = detected;
@@ -145,13 +159,15 @@ public final class LicenseRecoverModernGUI {
     private static final class BatchScanInspection {
         final BatchTarget target;
         final Object[] cells;
+        final String[] registrationModuleKey;
         final int detected, skipped, errors;
         final String diagnostic;
 
-        BatchScanInspection(BatchTarget target, Object[] cells, int detected,
+        BatchScanInspection(BatchTarget target, Object[] cells, String[] registrationModuleKey, int detected,
                             int skipped, int errors, String diagnostic) {
             this.target = target;
             this.cells = cells;
+            this.registrationModuleKey = registrationModuleKey;
             this.detected = detected;
             this.skipped = skipped;
             this.errors = errors;
@@ -161,7 +177,7 @@ public final class LicenseRecoverModernGUI {
         static BatchScanInspection failed(File child, String reason) {
             return new BatchScanInspection(BatchTarget.skipped(child.getName()),
                     new Object[]{child.getName(), "检测未完成", "—", "—", "—", "—", "—",
-                            "检测失败", reason, "—", child.getAbsolutePath(), "代码证据待核"}, 0, 0, 1, reason);
+                            "检测失败", reason, "—", child.getAbsolutePath(), "代码证据待核"}, null, 0, 0, 1, reason);
         }
     }
 
@@ -476,13 +492,14 @@ public final class LicenseRecoverModernGUI {
         batchTable.getColumnModel().getColumn(BATCH_COL_SELECTED).setMaxWidth(65);
         batchTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         batchTable.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
-        int[] widths = new int[]{52, 120, 170, 105, 95, 115, 180, 200, 210, 460, 85, 320, 260};
+        int[] widths = new int[]{52, 120, 170, 105, 95, 115, 180, 200, 210, 460, 85, 320, 260, 245};
         for (int i = 0; i < widths.length; i++) batchTable.getColumnModel().getColumn(i).setPreferredWidth(widths[i]);
         // Change only the presentation order. Inspection rows, background updates
         // and recovery selection continue to use the stable model-column indices.
         batchTable.moveColumn(batchTable.convertColumnIndexToView(BATCH_COL_LICENSE_STATE), 2);
         batchTable.moveColumn(batchTable.convertColumnIndexToView(BATCH_COL_CODE_EVIDENCE), 3);
         batchTable.moveColumn(batchTable.convertColumnIndexToView(BATCH_COL_VERIFY), 4);
+        batchTable.moveColumn(batchTable.convertColumnIndexToView(BATCH_COL_PEERS), 4);
         // Color is driven by current evidence, never by historical tool operations.
         batchTable.setDefaultRenderer(String.class, new DefaultTableCellRenderer() {
             @Override public Component getTableCellRendererComponent(JTable table, Object value,
@@ -502,7 +519,7 @@ public final class LicenseRecoverModernGUI {
         });
         JPanel results = new JPanel(new BorderLayout(0, 5));
         results.add(new JScrollPane(batchTable), BorderLayout.CENTER);
-        JLabel legend = new JLabel("绿色=授权可用   白色=原生无效或无本地授权记录   琥珀=入口拒绝   灰色=未验证   红色=检测错误");
+        JLabel legend = new JLabel("绿色=入口可用   蓝色=局部或原生证据   紫色=Patch 证据   白色=原生无效或无本地授权记录   琥珀=入口拒绝   灰色=未验证   红色=检测错误");
         legend.setFont(legend.getFont().deriveFont(11f));
         legend.setBorder(new EmptyBorder(3, 7, 3, 7));
         results.add(legend, BorderLayout.SOUTH);
@@ -526,6 +543,13 @@ public final class LicenseRecoverModernGUI {
         if (visual == LicenseRecoverLicenseState.VisualStatus.VERIFIED_USABLE) {
             background = new Color(205, 239, 210);
             foreground = new Color(20, 75, 37);
+        } else if (visual == LicenseRecoverLicenseState.VisualStatus.NATIVE_VALID_ONLY
+                || visual == LicenseRecoverLicenseState.VisualStatus.LOCAL_EVIDENCE_ONLY) {
+            background = new Color(224, 236, 250);
+            foreground = new Color(30, 64, 105);
+        } else if (visual == LicenseRecoverLicenseState.VisualStatus.CODE_PATCHED_ONLY) {
+            background = new Color(236, 230, 247);
+            foreground = new Color(75, 48, 112);
         } else if (visual == LicenseRecoverLicenseState.VisualStatus.NATIVE_INVALID
                 || visual == LicenseRecoverLicenseState.VisualStatus.NO_LOCAL_RECORD) {
             background = Color.WHITE;
@@ -828,6 +852,7 @@ public final class LicenseRecoverModernGUI {
         }
         batchTargets.clear();
         batchModel.setRowCount(0);
+        batchPeers=null;
         batchProgress.setIndeterminate(true);
         batchProgress.setString("正在读取子目录...");
         batchScanButton.setEnabled(false);
@@ -842,6 +867,7 @@ public final class LicenseRecoverModernGUI {
             private int total;
             private String listingError;
             private boolean emptyDirectory;
+            private final LicenseRecoverReadOnlyModuleGrouping.Peers peers = new LicenseRecoverReadOnlyModuleGrouping.Peers();
 
             protected Void doInBackground() {
                 // Directory enumeration can block on Windows; keep it off the EDT.
@@ -910,7 +936,7 @@ public final class LicenseRecoverModernGUI {
                         appendLog("[批量扫描] " + child.getName() + ": "
                                 + inspection.diagnostic + "\n");
                     }
-                    publish(new BatchScanRow(inspection.target, inspection.cells, current, total,
+                    publish(new BatchScanRow(inspection.target, inspection.cells, inspection.registrationModuleKey, current, total,
                             detectedCount, skippedCount, errorCount, child.getName()));
                 }
                 return null;
@@ -924,6 +950,7 @@ public final class LicenseRecoverModernGUI {
                             && LicenseRecoverLicenseState.selectedByDefault(String.valueOf(row.cells[7])));
                     System.arraycopy(row.cells, 0, selectableCells, 1, row.cells.length);
                     batchModel.addRow(selectableCells);
+                    peers.add(row.name,row.registrationModuleKey);
                     batchProgress.setMaximum(Math.max(1, row.total));
                     batchProgress.setValue(row.completed);
                     int percent = row.total == 0 ? 100 : (row.completed * 100 / row.total);
@@ -989,6 +1016,9 @@ public final class LicenseRecoverModernGUI {
                     batchTargets.clear();
                     batchModel.setRowCount(0);
                 } else {
+                    batchPeers=peers;
+                    for(int i=0;i<batchModel.getRowCount();i++)
+                        batchModel.setValueAt(peers.describe(i,false),i,BATCH_COL_PEERS);
                     batchProgress.setValue(total);
                     batchProgress.setString("扫描完成：" + total + " 个目录；识别 " + detectedCount
                             + "，未识别 " + skippedCount + "，异常 " + errorCount);
@@ -1017,6 +1047,7 @@ public final class LicenseRecoverModernGUI {
     private BatchScanInspection inspectBatchDirectory(File child) {
         int detectedCount = 0, skippedCount = 0, errorCount = 0;
         String diagnostic = null;
+        String[] registrationModuleKey = null;
         BatchTarget target;
         Object[] cells;
                     try {
@@ -1039,6 +1070,7 @@ public final class LicenseRecoverModernGUI {
                             LicenseRecoverReadOnlyInspection.Result inspection = LicenseRecoverReadOnlyInspection.inspect(
                                     info.appRoot, info.libDir, LicenseRecoverReadOnlyPatchScanner.Runtime.JAVA,
                                     plan.softVersionId, licenseState);
+                            registrationModuleKey = LicenseRecoverReadOnlyModuleGrouping.comparisons(inspection);
                             licenseState = inspection.state;
                             verifyText = inspection.summary() + "；目标原生接口：" + verifyText;
                             if (licenseState.isScanError()) {
@@ -1088,6 +1120,7 @@ public final class LicenseRecoverModernGUI {
                             LicenseRecoverReadOnlyInspection.Result inspection = LicenseRecoverReadOnlyInspection.inspect(
                                     info.appRoot, info.binDir, LicenseRecoverReadOnlyPatchScanner.Runtime.DOTNET,
                                     d.versionId, licenseState);
+                            registrationModuleKey = LicenseRecoverReadOnlyModuleGrouping.comparisons(inspection);
                             licenseState = inspection.state;
                             verify = inspection.summary() + "；目标原生接口：" + verify;
                             if (licenseState.isScanError()) {
@@ -1119,7 +1152,8 @@ public final class LicenseRecoverModernGUI {
                                 "检测异常", child.getAbsolutePath(), "代码证据待核"};
                         diagnostic = reason;
                     }
-        return new BatchScanInspection(target, cells, detectedCount, skippedCount, errorCount, diagnostic);
+        return new BatchScanInspection(target, cells, registrationModuleKey,
+                detectedCount, skippedCount, errorCount, diagnostic);
     }
 
     private boolean hasExecutableBatchTargets() {
@@ -1203,6 +1237,23 @@ public final class LicenseRecoverModernGUI {
                     appendLog("\n===== [" + target.name + "] 一键恢复 =====\n");
                     OperationResult result = runBatchRecommended(target, backup, blockNet, preview);
                     if (isCancelled()) break;
+                    // The native writer's own verification and the website entry
+                    // have different evidence scopes. Refresh the read-only state
+                    // after each real one-click write so the batch row cannot keep
+                    // showing its pre-write observation.
+                    BatchScanInspection postWrite = null;
+                    if (!preview && result.isSuccess()) {
+                        try {
+                            postWrite = runBoundedBatchInspection(
+                                    () -> inspectBatchDirectory(target.type == BatchTarget.Type.JAVA
+                                            ? target.appRoot : target.binDir.getParentFile()),
+                                    BATCH_SCAN_DIRECTORY_TIMEOUT_MILLIS);
+                        } catch (Exception ex) {
+                            appendLog("[batch] " + target.name + " 写回后只读复扫未完成: "
+                                    + String.valueOf(ex.getMessage()) + "\n");
+                        }
+                    }
+                    final BatchScanInspection refreshed = postWrite;
                     final String textResult = result.isSuccess() ? (result.status == OperationResult.Status.PREVIEW ? "PREVIEW" : "OK")
                             : (result.status == OperationResult.Status.CANCELLED ? "取消" : "FAILED");
                     if (!result.isSuccess() && result.message != null && !result.message.trim().isEmpty()) {
@@ -1210,6 +1261,10 @@ public final class LicenseRecoverModernGUI {
                     }
                     final String verify = batchVerification(target, preview, result);
                     SwingUtilities.invokeLater(() -> {
+                        if (refreshed != null && refreshed.cells != null && refreshed.cells.length > 11) {
+                            batchModel.setValueAt(refreshed.cells[7], currentRow, BATCH_COL_LICENSE_STATE);
+                            batchModel.setValueAt(refreshed.cells[11], currentRow, BATCH_COL_CODE_EVIDENCE);
+                        }
                         batchModel.setValueAt(verify, currentRow, BATCH_COL_VERIFY);
                         batchModel.setValueAt(textResult, currentRow, BATCH_COL_STATUS);
                     });

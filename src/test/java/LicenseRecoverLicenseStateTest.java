@@ -5,7 +5,8 @@ public final class LicenseRecoverLicenseStateTest {
     public static void main(String[] args) {
         LicenseRecoverLicenseState unknown = LicenseRecoverLicenseState.unverified("config exists");
         check(unknown.authorization == LicenseRecoverLicenseState.Authorization.UNVERIFIED, "config is not activation");
-        check(unknown.selectedByDefault(), "unknown remains selectable");
+        check(!unknown.selectedByDefault() && !LicenseRecoverLicenseState.selectedByDefault(unknown.display()),
+                "unknown entry must require an explicit batch selection");
         check("未验证".equals(unknown.display()), "unknown label");
         check(unknown.acceptance == LicenseRecoverLicenseState.Acceptance.UNVERIFIED,
                 "missing evidence must not imply authorization-entry acceptance");
@@ -42,8 +43,17 @@ public final class LicenseRecoverLicenseStateTest {
                 "an acceptance-looking diagnostic is not a successful check");
         LicenseRecoverLicenseState valid = LicenseRecoverLicenseState.nativeVerification(true, "target native result");
         check(!valid.selectedByDefault(), "valid must be deselected");
+        check(valid.acceptance == LicenseRecoverLicenseState.Acceptance.UNVERIFIED
+                        && valid.visualStatus() == LicenseRecoverLicenseState.VisualStatus.NATIVE_VALID_ONLY
+                        && valid.display().contains("入口待核"),
+                "native validity alone cannot make the complete website entry green");
         LicenseRecoverLicenseState invalid = LicenseRecoverLicenseState.nativeVerification(false, "target native result");
-        check(invalid.selectedByDefault(), "invalid must be selected");
+        check(!invalid.selectedByDefault() && !LicenseRecoverLicenseState.selectedByDefault(invalid.display()),
+                "native invalidity alone must not auto-select a site with other entry paths");
+        check(invalid.visualStatus() == LicenseRecoverLicenseState.VisualStatus.NATIVE_INVALID
+                        && invalid.display().contains("其他方式待核")
+                        && !invalid.display().contains("未激活"),
+                "native invalidity alone cannot assert that every entry path rejects");
         LicenseRecoverLicenseState patched = LicenseRecoverLicenseState.codeComparison(true, "versioned original comparison");
         check(!patched.selectedByDefault(), "patched must be deselected");
         check(patched.authorization == LicenseRecoverLicenseState.Authorization.UNVERIFIED, "patch is not activation");
@@ -60,12 +70,14 @@ public final class LicenseRecoverLicenseStateTest {
         check(acceptedPatched.acceptance == LicenseRecoverLicenseState.Acceptance.VERIFIED_USABLE
                         && acceptedPatched.codeIntegrity == LicenseRecoverLicenseState.CodeIntegrity.CONFIRMED_PATCHED,
                 "accepted Patch retains independent entry and Patch evidence");
-        for (LicenseRecoverLicenseState usable : new LicenseRecoverLicenseState[]{valid, patched, acceptedPatched}) {
-            check(usable.visualStatus() == LicenseRecoverLicenseState.VisualStatus.VERIFIED_USABLE
-                            && usable.display().equals(accepted.display())
-                            && LicenseRecoverLicenseState.visualStatus(usable.display()) == usable.visualStatus(),
-                    "native success, confirmed Patch and an accepted entry share the usable category");
-        }
+        check(patched.visualStatus() == LicenseRecoverLicenseState.VisualStatus.CODE_PATCHED_ONLY
+                        && patched.display().contains("入口待核")
+                        && LicenseRecoverLicenseState.visualStatus(patched.display()) == patched.visualStatus(),
+                "confirmed Patch alone has its own non-green category");
+        check(acceptedPatched.visualStatus() == LicenseRecoverLicenseState.VisualStatus.VERIFIED_USABLE
+                        && acceptedPatched.display().equals(accepted.display())
+                        && LicenseRecoverLicenseState.visualStatus(acceptedPatched.display()) == acceptedPatched.visualStatus(),
+                "a separately audited current entry remains usable even when code is patched");
         LicenseRecoverLicenseState rejectedEntry = LicenseRecoverLicenseState.authorizationRejection(
                 "audited complete current entry", LicenseRecoverLicenseState.LocalCondition.NO_RECORD);
         check(rejectedEntry.authorization == LicenseRecoverLicenseState.Authorization.UNVERIFIED
@@ -74,6 +86,9 @@ public final class LicenseRecoverLicenseStateTest {
         check("当前入口条件拒绝（原生状态待核）".equals(rejectedEntry.display())
                         && !rejectedEntry.display().contains("未激活"),
                 "entry rejection label must not imply native invalidity");
+        check(rejectedEntry.selectedByDefault()
+                        && LicenseRecoverLicenseState.selectedByDefault(rejectedEntry.display()),
+                "only a complete reviewed current-entry rejection may be selected automatically");
         check(LicenseRecoverLicenseState.visualStatus(rejectedEntry.display())
                         == LicenseRecoverLicenseState.VisualStatus.AUTHORIZATION_REJECTED
                         && LicenseRecoverLicenseState.visualStatus("授权入口明确拒绝（未激活）")
@@ -81,10 +96,13 @@ public final class LicenseRecoverLicenseStateTest {
                 "new and legacy entry rejection labels must remain amber, never native-invalid white");
         LicenseRecoverLicenseState rejectedPatched = LicenseRecoverLicenseState.combineAcceptance(rejectedEntry, patched);
         check(rejectedPatched.visualStatus() == LicenseRecoverLicenseState.VisualStatus.AUTHORIZATION_REJECTED
-                        && rejectedPatched.display().equals(rejectedEntry.display())
+                        && rejectedPatched.display().equals("授权入口拒绝（代码已 Patch）")
                         && LicenseRecoverLicenseState.visualStatus("授权入口拒绝（代码已 Patch）")
                         == LicenseRecoverLicenseState.VisualStatus.AUTHORIZATION_REJECTED,
                 "an explicit current entry rejection takes precedence over confirmed code modification");
+        check(!rejectedPatched.selectedByDefault()
+                        && !LicenseRecoverLicenseState.selectedByDefault(rejectedPatched.display()),
+                "a patched rejected entry must avoid automatic recovery in typed and table forms");
         check(acceptedPatched.evidence.contains(accepted.evidence) && acceptedPatched.evidence.contains(patched.evidence),
                 "both independent evidence descriptions survive the merge");
         check(LicenseRecoverLicenseState.combineAcceptance(accepted, unknown).acceptance
@@ -109,7 +127,10 @@ public final class LicenseRecoverLicenseStateTest {
                 "native evidence must survive merge");
         check(both.codeIntegrity == LicenseRecoverLicenseState.CodeIntegrity.CONFIRMED_PATCHED,
                 "patch evidence must survive merge");
-        check(both.display().equals(accepted.display()), "both verified facts share the usable label");
+        check(both.acceptance == LicenseRecoverLicenseState.Acceptance.UNVERIFIED
+                        && both.visualStatus() == LicenseRecoverLicenseState.VisualStatus.NATIVE_VALID_ONLY
+                        && both.display().equals(valid.display()),
+                "native validity plus Patch origin still does not prove the complete website entry");
         boolean badSource = false;
         try { LicenseRecoverLicenseState.combine(unknown, patched); }
         catch (IllegalArgumentException expected) { badSource = true; }
@@ -118,27 +139,43 @@ public final class LicenseRecoverLicenseStateTest {
         try { LicenseRecoverLicenseState.combine(accepted, patched); }
         catch (IllegalArgumentException expected) { acceptedIsNotNative = true; }
         check(acceptedIsNotNative, "entry acceptance cannot masquerade as target-native license evidence");
-        for (String legacy : new String[]{"已验证激活", "已验证激活（代码已 Patch）", "已验证未激活（代码已 Patch）",
-                "已确认 Patch（授权未验证）", "授权检查通过（代码已 Patch）", "当前入口条件通过（来源未确认）",
+        for (String legacy : new String[]{"授权检查通过（代码已 Patch）", "当前入口条件通过（来源未确认）",
                 "授权检查通过（激活或 Patch）"}) {
             check(LicenseRecoverLicenseState.visualStatus(legacy) == LicenseRecoverLicenseState.VisualStatus.VERIFIED_USABLE
                             && !LicenseRecoverLicenseState.selectedByDefault(legacy),
-                    "historical confirmed-positive labels share the usable category: " + legacy);
+                    "historical full-entry labels retain the usable category: " + legacy);
         }
+        for (String legacy : new String[]{"已验证激活", "已验证激活（代码已 Patch）"})
+            check(LicenseRecoverLicenseState.visualStatus(legacy) == LicenseRecoverLicenseState.VisualStatus.NATIVE_VALID_ONLY
+                            && !LicenseRecoverLicenseState.selectedByDefault(legacy),
+                    "historical native-only labels remain non-green: " + legacy);
+        check(LicenseRecoverLicenseState.visualStatus("已确认 Patch（授权未验证）")
+                        == LicenseRecoverLicenseState.VisualStatus.CODE_PATCHED_ONLY
+                        && !LicenseRecoverLicenseState.selectedByDefault("已确认 Patch（授权未验证）"),
+                "historical Patch-only label remains non-green");
+        check(LicenseRecoverLicenseState.visualStatus("已验证未激活（代码已 Patch）")
+                        == LicenseRecoverLicenseState.VisualStatus.NATIVE_INVALID
+                        && !LicenseRecoverLicenseState.selectedByDefault("已验证未激活（代码已 Patch）"),
+                "historical native-invalid Patch label remains white and deselected");
         check(!LicenseRecoverLicenseState.selectedByDefault("检测失败"),
                 "failed inspection must be deselected");
-        check(LicenseRecoverLicenseState.selectedByDefault("未验证"),
-                "unknown evidence must remain selectable");
+        check(!LicenseRecoverLicenseState.selectedByDefault("未验证")
+                        && !LicenseRecoverLicenseState.selectedByDefault("授权入口明确拒绝（未激活）"),
+                "unknown and historical labels cannot auto-select a current target");
         LicenseRecoverLicenseState invalidAndPatched =
                 LicenseRecoverLicenseState.combine(
                         LicenseRecoverLicenseState.nativeVerification(false, "native check returned invalid"),
                         LicenseRecoverLicenseState.codeComparison(true, "known-version bytecode diff"));
         check(invalidAndPatched.authorization == LicenseRecoverLicenseState.Authorization.VERIFIED_INVALID
-                        && invalidAndPatched.display().equals(accepted.display()),
-                "confirmed Patch uses the common label and retains the negative native finding in evidence");
+                        && invalidAndPatched.display().contains("原生校验无效")
+                        && !invalidAndPatched.display().contains("未激活"),
+                "confirmed Patch preserves the negative native finding in its primary label");
         check(invalidAndPatched.visualStatus()
-                == LicenseRecoverLicenseState.VisualStatus.VERIFIED_USABLE,
-                "native invalidity does not discard a confirmed Patch result");
+                == LicenseRecoverLicenseState.VisualStatus.NATIVE_INVALID,
+                "native invalidity plus Patch origin cannot turn green");
+        check(!invalidAndPatched.selectedByDefault()
+                        && !LicenseRecoverLicenseState.selectedByDefault(invalidAndPatched.display()),
+                "confirmed Patch with native invalidity must avoid automatic recovery");
         check(LicenseRecoverLicenseState.visualStatus(invalidAndPatched.display())
                 == invalidAndPatched.visualStatus(), "typed and table status must agree");
         check(LicenseRecoverLicenseState.visualStatus("未知异常：代码已 Patch 字样")
@@ -204,8 +241,8 @@ public final class LicenseRecoverLicenseStateTest {
                         "exact reviewed patch fingerprint");
                 check(patchFingerprint.authorization == LicenseRecoverLicenseState.Authorization.UNVERIFIED,
                         "confirmed patch must not imply native license verification");
-                check(patchFingerprint.visualStatus() == LicenseRecoverLicenseState.VisualStatus.VERIFIED_USABLE,
-                        "reviewed patch must be light green");
+                check(patchFingerprint.visualStatus() == LicenseRecoverLicenseState.VisualStatus.CODE_PATCHED_ONLY,
+                        "reviewed Patch origin alone must not turn the entry green");
                 check("reviewed-patch".equals(new String(java.nio.file.Files.readAllBytes(artifact), "UTF-8")),
                         "read-only comparison must never modify target bytes");
             } finally {

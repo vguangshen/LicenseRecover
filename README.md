@@ -2,13 +2,13 @@
 
 ITMC 云实训平台离线授权恢复工具，支持 Java 与 .NET 应用。项目面向原授权服务不可用后的本地恢复场景，保留 Java 8 / Windows 7 / Windows Server 2008 兼容边界。
 
-当前稳定版本：**v1.2.84**（移除方式三写入入口及批量 Patch；YX030101 采用独立 DLL 指纹启用 `RegeditInfo.UserID = fwq` 持久化验证；保留只读扫描、一键恢复和备份功能）。
+当前稳定版本：**v1.2.85**（批量同系列模块识别、写回后复扫；保留 v1.2.84 对独立方式三写入入口的禁用）。
 
-只读扫描把已审核入口通过、已验证激活、已确认 Patch 和已审核本地条件通过统一显示为绿色「授权可用」，批量扫描默认不勾选这类应用。机器标识未匹配但其余适用的本地条件均通过时，显示绿色「授权可用（机器标识未匹配）」。无本地授权记录时显示白色「无本地授权（其他方式待核）」，已验证原生无效也使用白色。证据不足为灰色，完整入口拒绝为琥珀色，扫描异常为红色。检测原因保留判定范围，原生授权、代码完整性和整体入口结果由对应的证据字段记录。详见 [Java 代码证据边界](docs/JAVA_PATCH_EVIDENCE_BOUNDARIES.md)。
+只读扫描仅把已审核的完整入口通过显示为绿色「授权可用」。原生校验通过和本地条件满足分别显示蓝色的入口待核状态；已确认 Patch 来源显示紫色的入口待核状态。无本地授权记录时显示白色「无本地授权（其他方式待核）」，已验证原生无效也使用白色。证据不足为灰色，完整入口拒绝为琥珀色，扫描异常为红色。批量恢复只对已审核的完整入口明确拒绝、扫描无错误且未确认 Patch 的站点默认勾选；所有入口待核站点都需用户手动选择，避免自动改写可能经其他方式授权的站点。`acceptance`、`authorization`、`codeIntegrity` 和 `localCondition` 分别保留证据范围。详见 [Java 代码证据边界](docs/JAVA_PATCH_EVIDENCE_BOUNDARIES.md)。
 
 用户声明“新装、原版、未激活”的 YT00123 已作为初始对照审核：当时注册组件与现有 J1 相同，本地配置缺失。当前扫描始终核对本次文件与审核构建，不沿用安装历史结论。来源和运行态限制见 [YT00123 审核记录](docs/YT00123_READ_ONLY_BASELINE_AUDIT.md)。
 
-双注册组件按证据选择路径，不能一律套用小写旧格式。YS01 与 YX0302 的共享现代本地条件可独立核对。通过时授权状态显示绿色，检测原因仍会注明兼容模块的原生初始化与后续网站门槛有待核实。v1.2.73 的 YS01 完整入口范围已纠正。见 [YS01 审计](docs/DOTNET_YS01_UPPER_AUDIT_20261107.md) 和 [YX0302 边界](docs/DOTNET_YX0302_UPPER_LOCAL_AUDIT.md)。
+双注册组件按证据选择路径，不能一律套用小写旧格式。YS01 与 YX0302 的共享现代本地条件可独立核对。局部通过时显示蓝色，检测原因注明兼容模块的原生初始化与后续网站门槛有待核实。v1.2.73 的 YS01 完整入口范围已纠正。见 [YS01 审计](docs/DOTNET_YS01_UPPER_AUDIT_20261107.md) 和 [YX0302 边界](docs/DOTNET_YX0302_UPPER_LOCAL_AUDIT.md)。
 
 当前 Java 记录按完整构建和实际构造产品、产品范围、文件位置核对。已审本地优先分支还会核对设置注册与产品标志的实际调用链，符合条件才报告当前入口接受；未知的先行产品或 PaaS 分支仍待核。该范围与既有入口检测一致，不包含整站数据库健康或全部业务功能。.NET 区分相同密码族的 JSON 与固定位置记录；网络/硬件狗优先不会遮蔽可读取的本地字段，局部字段结果仍保留整体待核。见 [Java 当前记录](docs/JAVA_CURRENT_LOCAL_AUDIT_20261108.md) 与 [.NET 固定记录](docs/DOTNET_FIXED_RECORD_FIELDS_AUDIT_20261108.md)。
 
@@ -30,6 +30,12 @@ ITMC 云实训平台离线授权恢复工具，支持 Java 与 .NET 应用。项
 4. 根据检测结果使用推荐操作。
 
 **无需另外安装 Java。** 便携版自带 `jre/`，原生 `LicenseRecoverGUI.exe` 会优先使用 `jre\bin\javaw.exe`，仅在内置 JRE 缺失时回退到系统 Java / `JAVA_HOME`。
+
+批量扫描完成后，“同系列识别”列显示本次扫描中与当前站点匹配的其他站点数量。悬停可查看站名和匹配依据。“同模块”表示注册 JAR 或注册 DLL 组合完全相同。“类相同”表示 JAR 字节不同，但全部 class 文件的路径和内容一致，资源和清单可能不同。类比对限 4096 个类、解压后合计 32 MiB，超限时仅比对整个 JAR。“主库相同”和“兼容库相同”分别表示只有 ITMC.Regedit.dll 或 itmcRegedit.dll 相同。仅统计直接匹配，同一站点不会重复计数。
+
+只读 CLI 的 `--scan-parent` JSON 保留 `registrationModuleKey`、`sharedModuleCount`（含本站）和 `artifactObservationStable`。组件相同不证明补丁兼容或授权有效，分组不影响批量默认勾选。
+
+对已审正向路径且本机条件完整的构建，可从真实调用链独立判断当前授权入口。云端、硬件狗和运行中 JIT/VM 分支的实际返回仍需运行态观测；同模块识别结果不替代授权验证。
 
 从 v1.2.1 起，完整便携包只保留一个用户可见的根目录 EXE 启动入口：`LicenseRecoverGUI.exe`。旧 `LicenseRecoverGUI-legacy.exe` 与根目录 BAT 启动器不再放入 portable ZIP。
 
@@ -69,7 +75,7 @@ CI 构建正式 portable ZIP 时会下载该固定 runtime、校验 SHA-256，�
 
 ## 批量备份整理
 
-v1.2.43 起，备份清理由单独的“备份整理”栏合并进“操作”单选项，与“一键恢复授权”和“方式三”并列为“批量删除备份”。保留份数仍在同一“选项”行配置，选择该操作后普通写入/联网/预览选项自动禁用；执行时无需先扫描应用，直接对父目录下 LicenseRecover 自身生成的 `prewrite` / `prepatch` / `preoneclick` 和已知旧版时间戳备份进行安全扫描与确认删除。
+v1.2.43 起，备份清理由单独的“备份整理”栏合并进“操作”单选项。当前与“一键恢复授权”并列为“批量删除备份”。保留份数仍在同一“选项”行配置，选择该操作后普通写入/联网/预览选项自动禁用；执行时无需先扫描应用，直接对父目录下 LicenseRecover 自身生成的 `prewrite` / `prepatch` / `preoneclick` 和已知旧版时间戳备份进行安全扫描与确认删除。
 
 ## 当前界面与唯一启动入口
 
@@ -112,7 +118,7 @@ PT 一键恢复先使用目标计划已有的 `RegStr`，没有时再读取目�
 
 支持包含 `ITMC.Web.dll` 与 `ITMC.Regedit.dll` / `itmcRegedit.dll` 等组件的 ASP.NET / .NET 应用。DS01xx、YX0301/YX0302/YX0303 等已验证家族会按检测结果自动选择兼容路径。v1.2.37 起，小写 `itmcRegedit.dll` 链不再依赖人工 `AppDomain + SimpleWorkerRequest` 模拟，而由 .NET Framework `ApplicationManager` 建立真实 ASP.NET `HostingEnvironment`，确保 `~/Register.xml` / `~/config.xml`、目标 `web.config`、目标 `bin` 和 `HttpRuntime` 使用同一个站点应用域。 v1.2.38 起，仅存在大写 `ITMC.Regedit.dll` 时也进入同一真实 Hosted AppDomain，但继续使用独立 `LicenseRecover.NET.Modern.exe` 适配大写 API；这样 `AppDomain.BaseDirectory` 保持网站根目录，避免大写组件误从 `bin` 读取 `config.xml` / `Register.xml`。 v1.2.39 起，.NET `RegStr` 将目标站点 `config.xml` 的当前 `SoftVersionID` 作为首个主模式，再合并有效本地授权和目标 `ITMC.Web.dll` 证明的同族兼容模式；GUI 一键恢复与 CLI `gencode` 共用同一解析器，避免本地授权写入成功但当前系统代号未进入 `RegStr`，最终出现“系统不支持任何模式”。 v1.2.40 起，双注册组件部署改为大写 `ITMC.Regedit.dll` 现代链优先，并在现代链成功后验证站点根 `config.xml` 中实际持久化的 `RegStr` 包含当前 `SoftVersionID`。 v1.2.6 根据 GM00401 实际样本新增 GM004 家族：config.xml 为 GM00401，且 ITMC.Web.dll 同时包含 GM00401 与 GM004 时确认 ProName=GM004，并提取 RegStr=GM00401；样本 Web.config 中遗留的 productName=YX0301 不参与授权产品识别。
 
-## 三种恢复方式
+## 恢复方式
 
 - **方式一**：写入或调整本地授权相关配置。Java 写入前建立 `prewrite` 备份；生成的本地 `regName` 授权对象固定写入 `UserID=fwq`，外层 `WebSerUserID` 保持独立兼容字段。
 - **方式二**：根据申请号生成离线授权码，交由应用自身的本地注册页面提交。
@@ -133,7 +139,7 @@ PT 一键恢复先使用目标计划已有的 `RegStr`，没有时再读取目�
 - 关键写入前强制备份；
 - 备份使用文件长度 + SHA-256 内容校验；
 - 备份失败时终止高风险写入；
-- Java 方式三支持只扫描 / dry-run；
+- 历史代码完整性诊断保留只读扫描；
 - 子进程统一超时与结果模型；
 - 自更新 ZIP 做 SHA-256 校验；
 - 更新器拒绝 ZIP 路径穿越；

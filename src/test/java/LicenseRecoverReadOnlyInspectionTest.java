@@ -34,6 +34,26 @@ public final class LicenseRecoverReadOnlyInspectionTest {
             check(r.reason.contains(r.codeComparisonEvidence)&&!r.method.contains("reviewed-pair"),
                     "missing Patch evidence remains visible without claiming a pair was matched");
             check(Arrays.equals(before,Files.readAllBytes(artifact)),"read-only artifact");
+            Path ambiguous=root.resolve("ambiguous-nested"),nestedLib=ambiguous.resolve("WEB-INF/WEB-INF/lib");
+            Files.createDirectories(nestedLib);
+            jar(nestedLib.resolve("ITMCReg-v.jar"),true);
+            check(AppDetector.detectLocal(ambiguous.toFile()).isDetected(),
+                    "a unique nested registration JAR is supported");
+            Path secondRegistration=nestedLib.resolve("ITMCReg.jar");
+            jar(secondRegistration,true);
+            check(AppDetector.findItmcRegJar(nestedLib.toFile())==null
+                            &&NetRemover.findItmcRegJar(nestedLib.toFile())==null
+                            &&LicenseRecover.findItmcRegJar(nestedLib.toFile())==null,
+                    "all detection and write entry points reject multiple registration JARs");
+            check(!AppDetector.detectLocal(ambiguous.toFile()).isDetected()
+                            &&!NetRemover.scan(ambiguous.toString(),line->{}),
+                    "ambiguous JARs cannot select a way-three target");
+            Files.delete(secondRegistration);
+            Path parallelLib=Files.createDirectories(ambiguous.resolve("WEB-INF/lib"));
+            jar(parallelLib.resolve("ITMCReg.jar"),true);
+            check(!AppDetector.detectLocal(ambiguous.toFile()).isDetected()
+                            &&NetRemover.findPaths(ambiguous.toString())==null,
+                    "parallel registration layouts cannot select a bootstrap or Patch target");
             jar(artifact,false);
             check(LicenseRecoverReadOnlyInspection.inspect(app.toFile()).state.isScanError(),"damaged class is scan error");
             Files.write(artifact,new byte[]{1,2,3});

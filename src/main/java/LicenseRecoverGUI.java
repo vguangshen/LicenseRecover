@@ -36,12 +36,7 @@ public class LicenseRecoverGUI {
 
     /** 在 lib 目录中定位授权 jar（ITMCReg.jar 或带版本号的 ITMCReg-*.jar），找不到返回 null。 */
     static File findItmcRegJar(File lib) {
-        if (lib == null || !lib.isDirectory()) return null;
-        File exact = new File(lib, "ITMCReg.jar");
-        if (exact.isFile()) return exact;
-        File[] fs = lib.listFiles((d, n) -> n.toLowerCase().startsWith("itmcreg") && n.toLowerCase().endsWith(".jar"));
-        if (fs != null && fs.length > 0) return fs[0];
-        return null;
+        return AppDetector.findItmcRegJar(lib);
     }
 
     /** 在给定目录(或其父级)中定位包含 ITMCReg*.jar 的 lib 目录（兼容嵌套 WEB-INF/WEB-INF） */
@@ -49,11 +44,15 @@ public class LicenseRecoverGUI {
         File cur = start;
         if (cur == null || !cur.isDirectory()) return null;
         while (cur != null) {
+            File appCandidate = "lib".equalsIgnoreCase(cur.getName()) ? AppDetector.deriveJavaRoot(cur) : cur;
+            if (AppDetector.hasParallelJavaRegistrationLayouts(appCandidate)) return null;
             File lib = cur.getName().equalsIgnoreCase("lib") ? cur
                      : new File(cur, "WEB-INF" + File.separator + "lib");
             if (findItmcRegJar(lib) != null) return lib.getAbsolutePath();
+            if (AppDetector.hasRegistrationJarCandidate(lib)) return null;
             File nested = new File(cur, "WEB-INF" + File.separator + "WEB-INF" + File.separator + "lib");
             if (findItmcRegJar(nested) != null) return nested.getAbsolutePath();
+            if (AppDetector.hasRegistrationJarCandidate(nested)) return null;
             cur = cur.getParentFile();
         }
         return null;

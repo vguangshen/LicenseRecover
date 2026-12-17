@@ -46,7 +46,9 @@ public final class LicenseRecoverReadOnlyWmicCpuIdentity {
     private static Identity read() {
         if(!System.getProperty("os.name","").toLowerCase(Locale.ROOT).startsWith("windows"))
             return unknown("当前平台未审核 WMIC 文本身份规则");
-        long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(3);int remainingOutput=LIMIT;String stage="系统路径核对";
+        // The checked PowerShell, WHERE and WMIC subprocesses share this one deadline.
+        // Allow normal Windows startup delays while retaining an absolute bound.
+        long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(10);int remainingOutput=LIMIT;String stage="系统路径核对";
         try {
             String systemRoot=System.getenv("SystemRoot"),path=System.getenv("PATH"),extensions=System.getenv("PATHEXT");
             if(!trustedWindowsRoot(systemRoot))return unknown("系统目录未通过可信路径核验，未执行候选程序");

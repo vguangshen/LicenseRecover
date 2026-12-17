@@ -62,7 +62,8 @@ public final class LicenseRecoverReadOnlyDotNetScannerTest {
         protectedBuild=LicenseRecoverReadOnlyDotNetCatalog.classify(protectedSet,null,null);
         check(protectedBuild.upper!=null&&protectedBuild.extended!=null&&!protectedBuild.upper.positiveEntryAudited
                 &&"MODERN_LOCAL_DIAGNOSTIC".equals(protectedBuild.auditScope),"one dual-DLL build can expose modern local evidence while its protected website proof stays open");
-        check(protectedBuild.fingerprintSummary().contains("受保护的注册结果构造及模块初始化待核")
+        check(protectedBuild.fingerprintSummary().contains("RegeditInfo")
+                &&protectedBuild.fingerprintSummary().contains("vb_onload/getJit")
                 &&!protectedBuild.fingerprintSummary().contains("数据库"),
                 "fixed code binding describes the initialization gap and leaves database conclusions to the current observation");
         Map<String,String> yx0301=new HashMap<String,String>(protectedSet);
@@ -75,6 +76,23 @@ public final class LicenseRecoverReadOnlyDotNetScannerTest {
                 "an exact local-only binding retains its concrete entry gap for the GUI");
         yx0301.remove("itmcRegedit.dll");
         check(LicenseRecoverReadOnlyDotNetCatalog.classify(yx0301,null,null).upper==null,"the new website's explicit compatibility dependency is required");
+        Map<String,String> currentYx030101=new HashMap<String,String>(protectedSet);
+        currentYx030101.put("ITMC.Web.dll","5c3809276ca5e804d553d3a1c5284c14018a2d37995ee84910d2d22751747f46");
+        currentYx030101.put("ITMC.Regedit.dll","dad19a5a7227e2869e4b1c9afea31a203feec8199f5d2f570a9f97dafd0a8932");
+        currentYx030101.put("itmcRegedit.dll","e684d265332af25ccc3449c38a38f024ecbf87353b9c48710c5ae2b2433c5183");
+        LicenseRecoverReadOnlyDotNetCatalog.Assessment currentBinding=LicenseRecoverReadOnlyDotNetCatalog.classify(currentYx030101,null,null);
+        check(currentBinding.upper!=null&&currentBinding.extended!=null&&!currentBinding.upper.positiveEntryAudited
+                &&!currentBinding.upper.wmicOverrideAudited&&"MODERN_LOCAL_DIAGNOSTIC".equals(currentBinding.auditScope),
+                "the current YX030101 components admit only a bounded local diagnostic");
+        check(currentBinding.fingerprintSummary().contains("先行父产品候选"),
+                "the current build tells the operator why local satisfaction cannot prove the website entry");
+        currentYx030101.put("ITMC.Regedit.dll","changed-upper");
+        check(LicenseRecoverReadOnlyDotNetCatalog.classify(currentYx030101,null,null).upper==null,
+                "a changed upper registration module revokes current YX030101 evidence");
+        currentYx030101.put("ITMC.Regedit.dll","dad19a5a7227e2869e4b1c9afea31a203feec8199f5d2f570a9f97dafd0a8932");
+        currentYx030101.put("itmcRegedit.dll","changed-lower");
+        check(LicenseRecoverReadOnlyDotNetCatalog.classify(currentYx030101,null,null).upper==null,
+                "a changed native compatibility module revokes current YX030101 evidence");
         Map<String,String> ys=new HashMap<String,String>();
         ys.put("ITMC.Web.dll","1790526c91b0dc51aa914d80604e600175cfb3d8899c8299bb3b2c85684b9b20");
         ys.put("ITMC.Regedit.dll","c942c3c21466979e63eee1ffadbfe7273c83c2dc0a455f324c9da7e187953f46");
@@ -157,7 +175,7 @@ public final class LicenseRecoverReadOnlyDotNetScannerTest {
             Files.write(one.resolve("ITMC.Regedit.dll"),new byte[]{1});
             check(LicenseRecoverReadOnlyDotNetScanner.inspect(one.getParent().toFile()).state.isScanError(),"damaged metadata is a scan error rather than license invalidity");
         }finally {try(java.util.stream.Stream<Path> files=Files.walk(root)){files.sorted(Comparator.reverseOrder()).forEach(p->{try{Files.delete(p);}catch(Exception e){throw new RuntimeException(e);}});}}
-        modeRelationChecks();resourceChecks();
+        modeRelationChecks();ys01SelfCandidateChecks();yx030101ParentCandidateChecks();resourceChecks();
         System.out.println("PASS: common .NET family classification, parameterized modes and candidate/proof separation ("+checks+" checks)");
     }
     private static void modeRelationChecks()throws Exception {
@@ -240,6 +258,55 @@ public final class LicenseRecoverReadOnlyDotNetScannerTest {
     }
     private static void modeConfig(Path root,String mode)throws Exception {
         Files.write(root.resolve("config.xml"),("<ROOT><SystemSoft><SoftVersionID>"+mode+"</SoftVersionID></SystemSoft></ROOT>").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+    private static void ys01SelfCandidateChecks()throws Exception {
+        Path root=Files.createTempDirectory("lr-ys01-mode-");
+        try {
+            String web="1790526c91b0dc51aa914d80604e600175cfb3d8899c8299bb3b2c85684b9b20";
+            String lite="4091c455a882e3e44c8dc0c4034e6b2536f180ce019695769ef72497a90467ec";
+            String[] consumers={web};modeConfig(root,"YX0102");
+            Map<String,String> observed=modeSnapshot(root,web,lite,consumers,true);
+            LicenseRecoverReadOnlyDotNetCatalog.ModeRelations self=LicenseRecoverReadOnlyDotNetCatalog.modeRelations(
+                    observed,new LicenseRecoverReadOnlyDotNetCatalog.ModeReceipt[0],consumers,lite,true);
+            check("SELF_PRODUCT_INCLUDED".equals(self.status)&&"YX0102".equals(self.currentMode)
+                    &&"REVIEWED_SELF_CANDIDATE_ONLY".equals(self.auditScope)&&!self.fullAuthorizationAudited,
+                    "exact YS01 Web records its always-appended self candidate without promotion");
+            check(self.parentModes.isEmpty()&&self.reason.contains("原生/JIT"),
+                    "the self candidate does not invent a parent-product outcome or native behavior");
+            check("UNREVIEWED_CONSUMER".equals(LicenseRecoverReadOnlyDotNetCatalog.modeRelations(
+                    observed,new LicenseRecoverReadOnlyDotNetCatalog.ModeReceipt[0],consumers,lite,false).status),
+                    "an unbound YS01 dependency set cannot inherit its source review");
+            observed.put("LiteDB.dll","changed");
+            check("UNREVIEWED_CONSUMER".equals(LicenseRecoverReadOnlyDotNetCatalog.modeRelations(
+                    observed,new LicenseRecoverReadOnlyDotNetCatalog.ModeReceipt[0],consumers,lite,true).status),
+                    "a changed YS01 database reader revokes the self-candidate review");
+        }finally {try(java.util.stream.Stream<Path> files=Files.walk(root)){
+            files.sorted(Comparator.reverseOrder()).forEach(p->{try{Files.delete(p);}catch(Exception e){throw new RuntimeException(e);}});
+        }}
+    }
+    private static void yx030101ParentCandidateChecks() {
+        String web="5c3809276ca5e804d553d3a1c5284c14018a2d37995ee84910d2d22751747f46";
+        String lite="4091c455a882e3e44c8dc0c4034e6b2536f180ce019695769ef72497a90467ec";
+        Map<String,String> observed=new HashMap<String,String>();
+        observed.put("ITMC.Web.dll",web);observed.put("LiteDB.dll",lite);
+        observed.put("Data/db/RegisterVersion.db","b861c7295c52d13959cafc8099a48e8257e74cb79d56c0342170788f06e3ba26");
+        observed.put("@mode-current","YX030101");observed.put("@mode-observed","true");
+        LicenseRecoverReadOnlyDotNetCatalog.ModeReceipt[] none=new LicenseRecoverReadOnlyDotNetCatalog.ModeReceipt[0];
+        String[] consumers={web};
+        LicenseRecoverReadOnlyDotNetCatalog.ModeRelations parent=LicenseRecoverReadOnlyDotNetCatalog.modeRelations(observed,none,consumers,lite,true);
+        check("PARENT_CANDIDATE_PRESENT".equals(parent.status)&&"REVIEWED_PARENT_CANDIDATE_ONLY".equals(parent.auditScope)
+                &&parent.parentModes.isEmpty()&&!parent.fullAuthorizationAudited,
+                "the exact current relation receipt records a parent candidate without a parent license verdict");
+        observed.put("@mode-current","YX030102");
+        check("UNKNOWN_DATABASE_OR_MODE".equals(LicenseRecoverReadOnlyDotNetCatalog.modeRelations(observed,none,consumers,lite,true).status),
+                "another configured mode cannot borrow the current candidate");
+        observed.put("@mode-current","YX030101");observed.put("Data/db/RegisterVersion.db","changed-db");
+        check("UNKNOWN_DATABASE_OR_MODE".equals(LicenseRecoverReadOnlyDotNetCatalog.modeRelations(observed,none,consumers,lite,true).status),
+                "a changed relation database cannot borrow the current candidate");
+        observed.put("Data/db/RegisterVersion.db","b861c7295c52d13959cafc8099a48e8257e74cb79d56c0342170788f06e3ba26");
+        observed.put("Data/db/RegisterVersion-log.db","changed-log");
+        check("COMPANION_PRESENT".equals(LicenseRecoverReadOnlyDotNetCatalog.modeRelations(observed,none,consumers,lite,true).status),
+                "a new relation journal withdraws the main-file-only candidate");
     }
     private static Map<String,String> modeSnapshot(Path root,String web,String lite,String[] consumers,boolean binding)throws Exception {
         Map<String,String> hashes=new TreeMap<String,String>();hashes.put("ITMC.Web.dll",web);hashes.put("LiteDB.dll",lite);

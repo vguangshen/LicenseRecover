@@ -9,10 +9,13 @@ public final class LicenseRecoverLocalObservationTest {
             LicenseRecoverLicenseState.VisualStatus expected=local==LicenseRecoverLicenseState.LocalCondition.NO_RECORD
                     ?LicenseRecoverLicenseState.VisualStatus.NO_LOCAL_RECORD
                     :local==LicenseRecoverLicenseState.LocalCondition.SATISFIED||local==LicenseRecoverLicenseState.LocalCondition.SATISFIED_EXCEPT_MACHINE
-                    ?LicenseRecoverLicenseState.VisualStatus.VERIFIED_USABLE:LicenseRecoverLicenseState.VisualStatus.UNVERIFIED;
+                    ?LicenseRecoverLicenseState.VisualStatus.LOCAL_EVIDENCE_ONLY:LicenseRecoverLicenseState.VisualStatus.UNVERIFIED;
             check(s.visualStatus()==expected,"local evidence uses the requested visual category");
             check(!"未验证".equals(s.display()),"specific local reason visible in primary status");
             check(LicenseRecoverLicenseState.visualStatus(s.display())==s.visualStatus(),"typed and table labels agree");
+            if(expected==LicenseRecoverLicenseState.VisualStatus.LOCAL_EVIDENCE_ONLY)
+                check(!s.selectedByDefault()&&s.display().contains("入口待核")&&!"授权可用".equals(s.display()),
+                        "a local finding stays clear of batch recovery by default without claiming the website entry is usable");
             LicenseRecoverLicenseState merged=LicenseRecoverLicenseState.combineLocalObservation(s,
                     LicenseRecoverLicenseState.codeComparison(false,"synthetic original comparison"));
             check(merged.localCondition==local&&merged.codeIntegrity==LicenseRecoverLicenseState.CodeIntegrity.CONFIRMED_ORIGINAL,

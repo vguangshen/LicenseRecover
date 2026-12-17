@@ -132,7 +132,9 @@ public final class LicenseRecoverReadOnlyMachineIdentity {
                 }catch(IOException ignored){ }
             },"LicenseRecover-LocalWmi");
             pump.setDaemon(true);pump.start();
-            if(!process.waitFor(3000,TimeUnit.MILLISECONDS)) {
+            // Three WMI classes and PowerShell startup can exceed three seconds under load.
+            // Keep a bounded read without turning a slow primary query into unknown.
+            if(!process.waitFor(8000,TimeUnit.MILLISECONDS)) {
                 process.destroyForcibly();return unavailable("本机只读 WMI 查询超时");
             }
             pump.join(300);

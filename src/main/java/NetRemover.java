@@ -76,17 +76,14 @@ public class NetRemover {
 
     /** 在 lib 目录中定位授权 jar（ITMCReg.jar 或带版本号的 ITMCReg-*.jar），找不到返回 null。 */
     static File findItmcRegJar(File lib) {
-        if (lib == null || !lib.isDirectory()) return null;
-        File exact = new File(lib, "ITMCReg.jar");
-        if (exact.isFile()) return exact;
-        File[] fs = lib.listFiles((d, n) -> n.toLowerCase().startsWith("itmcreg") && n.toLowerCase().endsWith(".jar"));
-        if (fs != null && fs.length > 0) return fs[0];
-        return null;
+        return AppDetector.findItmcRegJar(lib);
     }
 
     /** 在应用根目录中定位 {lib目录, classes目录}。兼容嵌套 WEB-INF 等结构。找不到返回 null。 */
     static String[] findPaths(String appRoot) {
         File root = new File(appRoot);
+        File selectedApp = "lib".equalsIgnoreCase(root.getName()) ? AppDetector.deriveJavaRoot(root) : root;
+        if (AppDetector.hasParallelJavaRegistrationLayouts(selectedApp)) return null;
         String[][] rels = {
             {"WEB-INF", "lib"}, {"WEB-INF", "WEB-INF", "lib"}, {"lib"}, {""}
         };
@@ -111,13 +108,16 @@ public class NetRemover {
                 }
                 return new String[]{lib.getAbsolutePath(), classes.getAbsolutePath()};
             }
+            if (AppDetector.hasRegistrationJarCandidate(d)) return null;
         }
         File cur = root;
         while (cur != null) {
+            if (AppDetector.hasParallelJavaRegistrationLayouts(cur)) return null;
             File lib = new File(cur, "WEB-INF" + File.separator + "lib");
             if (findItmcRegJar(lib) != null) {
                 return new String[]{lib.getAbsolutePath(), new File(lib.getParentFile(), "classes").getAbsolutePath()};
             }
+            if (AppDetector.hasRegistrationJarCandidate(lib)) return null;
             cur = cur.getParentFile();
         }
         return null;

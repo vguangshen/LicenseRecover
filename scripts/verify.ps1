@@ -227,7 +227,8 @@ $metadataBudgetTest = Join-Path $testSourceDir 'LicenseRecoverMetadataReadBudget
 $patchProfileTest = Join-Path $testSourceDir 'LicenseRecoverReadOnlyPatchProfileTest.java'
 $javaCodeEvidenceTest = Join-Path $testSourceDir 'LicenseRecoverReadOnlyJavaCodeEvidenceTest.java'
 $dotNetCodeEvidenceTest = Join-Path $testSourceDir 'LicenseRecoverReadOnlyDotNetCodeEvidenceTest.java'
-Invoke-External -Command 'javac' -ArgumentList @('-encoding', 'UTF-8', '-cp', $testClasspath, '-d', $testDir, $inspectionTest, $peMetadataTest, $realSampleTest, $readOnlyPlanTest, $evidenceTableTest, $machineIdentityTest, $javaVerifierTest, $dotNetVerifierTest, $localObservationTest, $javaMachineIdentityTest, $javaLocalVerifierTest, $javaAlternateVerifierTest, $dotNetExtendedVerifierTest, $dotNetRegistrySourceTest, $wmicCpuIdentityTest, $javaScannerTest, $dotNetScannerTest, $metadataBudgetTest, $patchProfileTest, $javaCodeEvidenceTest, $dotNetCodeEvidenceTest)
+$moduleGroupingTest = Join-Path $testSourceDir 'LicenseRecoverReadOnlyModuleGroupingTest.java'
+Invoke-External -Command 'javac' -ArgumentList @('-encoding', 'UTF-8', '-cp', $testClasspath, '-d', $testDir, $inspectionTest, $peMetadataTest, $realSampleTest, $readOnlyPlanTest, $evidenceTableTest, $machineIdentityTest, $javaVerifierTest, $dotNetVerifierTest, $localObservationTest, $javaMachineIdentityTest, $javaLocalVerifierTest, $javaAlternateVerifierTest, $dotNetExtendedVerifierTest, $dotNetRegistrySourceTest, $wmicCpuIdentityTest, $javaScannerTest, $dotNetScannerTest, $metadataBudgetTest, $patchProfileTest, $javaCodeEvidenceTest, $dotNetCodeEvidenceTest, $moduleGroupingTest)
 Invoke-External -Command 'java' -ArgumentList @('-cp', $runtimeClasspath, 'LicenseRecoverReadOnlyInspectionTest')
 Invoke-External -Command 'java' -ArgumentList @('-cp', $runtimeClasspath, 'LicenseRecoverReadOnlyPeMetadataTest')
 Invoke-External -Command 'java' -ArgumentList @('-cp', $runtimeClasspath, 'LicenseRecoverJavaPlanReadOnlyTest')
@@ -243,7 +244,7 @@ Invoke-External -Command 'java' -ArgumentList @('-cp', $runtimeClasspath, 'Licen
 Invoke-External -Command 'java' -ArgumentList @('-cp', $runtimeClasspath, 'LicenseRecoverReadOnlyMachineIdentityTest')
 Invoke-External -Command 'java' -ArgumentList @('-cp', $runtimeClasspath, 'LicenseRecoverReadOnlyJavaVerifierTest')
 Invoke-External -Command 'java' -ArgumentList @('-cp', $runtimeClasspath, 'LicenseRecoverReadOnlyDotNetVerifierTest')
-foreach ($test in @('LicenseRecoverLocalObservationTest', 'LicenseRecoverReadOnlyJavaMachineIdentityTest', 'LicenseRecoverReadOnlyJavaLocalVerifierTest', 'LicenseRecoverReadOnlyJavaAlternateVerifierTest', 'LicenseRecoverReadOnlyDotNetExtendedVerifierTest', 'LicenseRecoverReadOnlyDotNetRegistrySourceTest', 'LicenseRecoverReadOnlyWmicCpuIdentityTest', 'LicenseRecoverReadOnlyJavaScannerTest', 'LicenseRecoverReadOnlyDotNetScannerTest', 'LicenseRecoverMetadataReadBudgetTest', 'LicenseRecoverReadOnlyPatchProfileTest', 'LicenseRecoverReadOnlyJavaCodeEvidenceTest', 'LicenseRecoverReadOnlyDotNetCodeEvidenceTest')) {
+foreach ($test in @('LicenseRecoverLocalObservationTest', 'LicenseRecoverReadOnlyJavaMachineIdentityTest', 'LicenseRecoverReadOnlyJavaLocalVerifierTest', 'LicenseRecoverReadOnlyJavaAlternateVerifierTest', 'LicenseRecoverReadOnlyDotNetExtendedVerifierTest', 'LicenseRecoverReadOnlyDotNetRegistrySourceTest', 'LicenseRecoverReadOnlyWmicCpuIdentityTest', 'LicenseRecoverReadOnlyJavaScannerTest', 'LicenseRecoverReadOnlyDotNetScannerTest', 'LicenseRecoverMetadataReadBudgetTest', 'LicenseRecoverReadOnlyPatchProfileTest', 'LicenseRecoverReadOnlyJavaCodeEvidenceTest', 'LicenseRecoverReadOnlyDotNetCodeEvidenceTest', 'LicenseRecoverReadOnlyModuleGroupingTest')) {
     Invoke-External -Command 'java' -ArgumentList @('-cp', $runtimeClasspath, $test)
 }
 
@@ -559,6 +560,9 @@ Invoke-External -Command 'javac' -ArgumentList @(
 Invoke-External -Command 'java' -ArgumentList @(
     '-cp', ($protocolRuntimeClasspath + $classpathSeparator + $testDir),
     'LicenseRecoverDistributionReadOnlySmokeTest', $runtimeJar, $verifyDir)
+Invoke-External -Command 'java' -ArgumentList @(
+    '-cp', ($protocolRuntimeClasspath + $classpathSeparator + $testDir),
+    'LicenseRecoverReadOnlyModuleGroupingTest')
 
 if ($overlayEntries -notcontains 'LicenseRecoverJavaHost.class') {
     throw 'Overlay is missing LicenseRecoverJavaHost.class; Java target-native recovery cannot run.'

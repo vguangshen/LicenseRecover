@@ -46,11 +46,12 @@ public final class LicenseRecoverReadOnlyJavaCodeEvidence {
             Observation second=observe(selected);
             if(!first.same(second))return unknown("Java 注册组件或目录身份在读取期间变化，撤销组件对照");
             if(!referenceHash.equals(second.hash))
-                return unknown("当前 Java 注册组件未匹配用户提供的原版组件对照；不能据此认定 Patch");
+                return unknown("当前 Java 注册组件未匹配用户提供的原版组件对照；不能据此认定 Patch")
+                        .bindComponents(java.util.Collections.singletonMap(second.libPath+"/"+second.name,second.hash));
             return LicenseRecoverReadOnlyCodeEvidence.referenceComponent(
                     "注册组件与用户提供的未修改 YT00123 对照逐字节一致（仅组件）；"
                     +"来源为用户说明，尚无厂商安装包签名核验；不证明整站原版、原生激活或历史 Patch；SHA-256 "+second.hash,
-                    referenceSource).bindComponents(java.util.Collections.singletonMap("WEB-INF/lib/"+second.name,second.hash));
+                    referenceSource).bindComponents(java.util.Collections.singletonMap(second.libPath+"/"+second.name,second.hash));
         }catch(IOException|SecurityException e) {
             return unknown("Java 注册组件对照不可采信："+e.getClass().getSimpleName()+"；"+safeReason(e));
         }
@@ -67,18 +68,22 @@ public final class LicenseRecoverReadOnlyJavaCodeEvidence {
         Unsupported(String reason){super(reason);}
     }
     private static final class Observation {
-        final String name,hash;final BasicFileAttributes root,lib,file;
-        Observation(String name,String hash,BasicFileAttributes root,BasicFileAttributes lib,BasicFileAttributes file) {
-            this.name=name;this.hash=hash;this.root=root;this.lib=lib;this.file=file;
+        final String name,hash,libPath;final BasicFileAttributes root,lib,file;
+        Observation(String name,String hash,String libPath,BasicFileAttributes root,BasicFileAttributes lib,BasicFileAttributes file) {
+            this.name=name;this.hash=hash;this.libPath=libPath;this.root=root;this.lib=lib;this.file=file;
         }
         boolean same(Observation other) {
-            return name.equals(other.name)&&hash.equals(other.hash)&&sameAttributes(root,other.root)
+            return name.equals(other.name)&&hash.equals(other.hash)&&libPath.equals(other.libPath)&&sameAttributes(root,other.root)
                     &&sameAttributes(lib,other.lib)&&sameAttributes(file,other.file);
         }
     }
     private static Observation observe(Path root)throws IOException {
         BasicFileAttributes rootBefore=attributes(root);
-        Path lib=root.resolve("WEB-INF/lib");
+        File selectedLib=AppDetector.findJavaLibLocal(root.toFile());
+        if(selectedLib==null)throw new Unsupported("缺少唯一的 Java 注册组件目录");
+        Path lib=selectedLib.toPath().toAbsolutePath().normalize();
+        if(!lib.startsWith(root))throw new Unsupported("注册组件目录不在应用根目录内");
+        String libPath=root.relativize(lib).toString().replace('\\','/');
         BasicFileAttributes libBefore=attributes(lib);
         if(!rootBefore.isDirectory()||!libBefore.isDirectory())throw new Unsupported("缺少常规 Java 组件目录");
         List<Path> registrations=new ArrayList<Path>(),jars=new ArrayList<Path>();
@@ -120,7 +125,7 @@ public final class LicenseRecoverReadOnlyJavaCodeEvidence {
         BasicFileAttributes after=attributes(file),rootAfter=attributes(root),libAfter=attributes(lib);
         if(count!=before.size()||!sameAttributes(before,after)||!sameAttributes(rootBefore,rootAfter)
                 ||!sameAttributes(libBefore,libAfter))throw new Unsupported("注册组件或目录在读取期间变化");
-        return new Observation(file.getFileName().toString(),hex(digest.digest()),rootAfter,libAfter,after);
+        return new Observation(file.getFileName().toString(),hex(digest.digest()),libPath,rootAfter,libAfter,after);
     }
 
     /** Only bounded ZIP central-directory metadata is read; entry payloads are never inflated. */

@@ -27,6 +27,20 @@ class ProtectedILTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             method_length(b'\x0a\x2a')
 
+    def test_foap_padding_requires_exact_zero_alignment(self):
+        tiny = b'\x06\x2a'
+        with self.assertRaises(ValueError):
+            method_length(tiny + b'\0\0')
+        self.assertEqual(method_length(tiny + b'\0\0', True), len(tiny))
+        for invalid in (tiny + b'\0', tiny + b'\0\x01', tiny + b'\0' * 4):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                method_length(invalid, True)
+
+        fat = struct.pack('<HHII', 0x3003, 8, 1, 0) + b'\x2a'
+        self.assertEqual(method_length(fat + b'\0' * 3, True), len(fat))
+        with self.assertRaises(ValueError):
+            method_length(fat + b'\0\0\x01', True)
+
     def test_fat_method_with_small_exception_section(self):
         header = struct.pack('<HHII', 0x300B, 8, 1, 0)
         body = header + b'\x2a\0\0\0' + b'\x01\x10\0\0' + b'\0' * 12

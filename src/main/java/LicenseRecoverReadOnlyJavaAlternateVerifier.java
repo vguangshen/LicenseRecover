@@ -13,8 +13,9 @@ import org.w3c.dom.*;
 public final class LicenseRecoverReadOnlyJavaAlternateVerifier {
     private LicenseRecoverReadOnlyJavaAlternateVerifier() { }
     enum Layout { DEFAULT_LIBRARY, SERVLET_ROOT, DATABASE_PRODUCT_CHAIN, XMT_ANY_MODE,
-        LIBRARY_LOCAL_ENTRY, QT30_LOCAL_ENTRY, XMT_LOCAL_ENTRY,
-        YT_MAPPED_LOCAL_ENTRY, YT_GENERIC_LOCAL_ENTRY }
+        LIBRARY_LOCAL_ENTRY, QT30_LOCAL_ENTRY, PT_LOCAL_ENTRY, XMT_LOCAL_ENTRY,
+        YT_MAPPED_LOCAL_ENTRY, YT_GENERIC_LOCAL_ENTRY, YT_CLOUD_PRIOR_LOCAL_ENTRY,
+        YX305_CLASSES_LOCAL_ENTRY }
     static final class Profile {
         final String id, anchor, anchorHash, classes, libraries, wiring;
         final int classCount, libraryCount;
@@ -28,20 +29,61 @@ public final class LicenseRecoverReadOnlyJavaAlternateVerifier {
         boolean matches(Snapshot s) {
             return classCount==s.classes.size() && libraryCount==s.libraries.size()
                     && classes.equals(digest(s.classes)) && libraries.equals(digest(s.libraries))
-                    && wiring.equals(digest(s.wiring));
+                    && wiring.equals(reviewedWiringDigest(this,s.wiring));
         }
+    }
+    // DS50108/09's reviewed startup reads the exact classpath resource config.xml;
+    // their J1/J3 registration constructors read WEB-INF/lib/config.xml. The
+    // listed pre-one-click copies are not selected by either path. Keep them in
+    // Snapshot.wiring and Snapshot.identity so a change during either observation
+    // still withdraws the result. Any other added resource remains sealed.
+    private static final String DS50108_REVIEW_ID="DS50108-entry-20261108";
+    private static final Set<String> DS50108_INERT_CONFIG_COPIES=new HashSet<String>(Arrays.asList(
+            "classes/config.xml.20261115073819.preoneclick.bak",
+            "classes/config.xml.20261126014217.preoneclick.bak"));
+    private static final String DS50109_REVIEW_ID="DS50109-entry-20261108";
+    private static final Set<String> DS50109_INERT_CONFIG_COPIES=new HashSet<String>(Arrays.asList(
+            "classes/config.xml.20261115073829.preoneclick.bak",
+            "classes/config.xml.20261126014228.preoneclick.bak"));
+    private static String reviewedWiringDigest(Profile p,Map<String,Item> wiring) {
+        Set<String> copies=DS50108_REVIEW_ID.equals(p.id)?DS50108_INERT_CONFIG_COPIES
+                :DS50109_REVIEW_ID.equals(p.id)?DS50109_INERT_CONFIG_COPIES:null;
+        if(copies==null)return digest(wiring);
+        StringBuilder b=new StringBuilder();
+        for(Map.Entry<String,Item> e:wiring.entrySet()) {
+            if(copies.contains(e.getKey()))continue;
+            b.append(e.getValue().sha).append("  ").append(e.getKey()).append('\n');
+        }
+        return sha(b.toString().getBytes(StandardCharsets.UTF_8));
     }
     // Exact code/bootstrap reviews: docs/JAVA_ALTERNATE_ENTRY_AUDIT.md and JAVA_CURRENT_LOCAL_AUDIT_20261108.md.
     private static final Profile[] REVIEWED = {
-        // Current code/resource variants; the configured local gate has an independent positive proof.
-        new Profile("DS50108-entry-20261108","com/itmc/register/service/RegisterListener.class","e9036df8f40fc800d344a6b8f134fb48ceca75812d48d30e6228f900f976fe12",966,"50f54336e3ccdab70e26c30b8182285b302e67770aa18f0485072afebdaa4992",160,"8117318eb47a1ab4950adf173efc9fec13a7c98632cf86cc741cc5f2855790fc","1949de1b30639a9760d69725d3ab0219de8bcc556f80fa6afa1f31cc33eb5025",Layout.DEFAULT_LIBRARY),
-        new Profile("DS50109-entry-20261108","com/itmc/register/service/RegisterListener.class","d6485da42fbd525cccb26365f05a8fffa9f946b5995b491118e84d3d89374264",738,"47e53db1bfde161a8799ee26bdca4b4b9df8b2310d5cc00e3c4eca04477f7f1b",136,"a167474b8a8bbd1889f2cd8503b6a61fda401f1e2cd1dc26c2fcb0203e0fc344","540f2eadb2b8741534a03fba5a38dab70f0134e06c4d363f7a37dfe8fe4b8594",Layout.DEFAULT_LIBRARY),
+        // Current code/resource variants; each layout bounds its own acceptance or diagnostic result.
+        new Profile("DS50108-entry-20261108","com/itmc/register/service/RegisterListener.class","e9036df8f40fc800d344a6b8f134fb48ceca75812d48d30e6228f900f976fe12",966,"50f54336e3ccdab70e26c30b8182285b302e67770aa18f0485072afebdaa4992",160,"8117318eb47a1ab4950adf173efc9fec13a7c98632cf86cc741cc5f2855790fc","1949de1b30639a9760d69725d3ab0219de8bcc556f80fa6afa1f31cc33eb5025",Layout.LIBRARY_LOCAL_ENTRY),
+        new Profile("DS50109-entry-20261108","com/itmc/register/service/RegisterListener.class","d6485da42fbd525cccb26365f05a8fffa9f946b5995b491118e84d3d89374264",738,"47e53db1bfde161a8799ee26bdca4b4b9df8b2310d5cc00e3c4eca04477f7f1b",136,"a167474b8a8bbd1889f2cd8503b6a61fda401f1e2cd1dc26c2fcb0203e0fc344","540f2eadb2b8741534a03fba5a38dab70f0134e06c4d363f7a37dfe8fe4b8594",Layout.LIBRARY_LOCAL_ENTRY),
         new Profile("PT0405-entry-20261108","com/common/sys/configuration/SysParamInit.class","aea6455c0f9d486d70fa5804ac4dcc55469a8c2425f4b3fe1a60ce7359840a5c",512,"1d374e83dfc555ef50ea59c5cd8b0dd06313727fc64c641ca17864ff2b010ebf",254,"ace299f610130c22aeae1440f84eb0380e90fb085bb10642b1870a7b46e1117f","529d31c5338ff153ef7cb0f254e0e516c29cee81ceae9b868f99f5d497f3d020",Layout.SERVLET_ROOT),
+        // PT0401-05 share the same complete class/JAR set; only sealed startup resources differ.
+        // The profile id is a review receipt, never a directory-name selector.
+        new Profile("PT0401-entry-20261209","com/common/sys/configuration/SysParamInit.class","aea6455c0f9d486d70fa5804ac4dcc55469a8c2425f4b3fe1a60ce7359840a5c",513,"0216dfa783cfcfeff545843e9b388d6b21abb1885ee7996487441923189e79bf",254,"ace299f610130c22aeae1440f84eb0380e90fb085bb10642b1870a7b46e1117f","0d66105ccb981ca853558e1834e1b2a49d1ef1cad9e6a07437780dba63b0620a",Layout.PT_LOCAL_ENTRY),
+        new Profile("PT0402-entry-20261209","com/common/sys/configuration/SysParamInit.class","aea6455c0f9d486d70fa5804ac4dcc55469a8c2425f4b3fe1a60ce7359840a5c",513,"0216dfa783cfcfeff545843e9b388d6b21abb1885ee7996487441923189e79bf",254,"ace299f610130c22aeae1440f84eb0380e90fb085bb10642b1870a7b46e1117f","03dd1eb58dc9c077bb67a2d8ce2102e7ce370c1a6f2bc69ed754900a7d1b641b",Layout.PT_LOCAL_ENTRY),
+        new Profile("PT0403-entry-20261209","com/common/sys/configuration/SysParamInit.class","aea6455c0f9d486d70fa5804ac4dcc55469a8c2425f4b3fe1a60ce7359840a5c",513,"0216dfa783cfcfeff545843e9b388d6b21abb1885ee7996487441923189e79bf",254,"ace299f610130c22aeae1440f84eb0380e90fb085bb10642b1870a7b46e1117f","08b0e0d05a14ed97d55558f6a0fefc2d3c4d512c469c7ef2096c46812b361ffb",Layout.PT_LOCAL_ENTRY),
+        new Profile("PT0404-entry-20261209","com/common/sys/configuration/SysParamInit.class","aea6455c0f9d486d70fa5804ac4dcc55469a8c2425f4b3fe1a60ce7359840a5c",513,"0216dfa783cfcfeff545843e9b388d6b21abb1885ee7996487441923189e79bf",254,"ace299f610130c22aeae1440f84eb0380e90fb085bb10642b1870a7b46e1117f","48ded81ac84d941debf1047a86ff1138f65af8a6d6edcce56df75c44b6f84a60",Layout.PT_LOCAL_ENTRY),
+        new Profile("PT0405-entry-20261209","com/common/sys/configuration/SysParamInit.class","aea6455c0f9d486d70fa5804ac4dcc55469a8c2425f4b3fe1a60ce7359840a5c",513,"0216dfa783cfcfeff545843e9b388d6b21abb1885ee7996487441923189e79bf",254,"ace299f610130c22aeae1440f84eb0380e90fb085bb10642b1870a7b46e1117f","353db50760c0bd31e0928fd49a20d59bd5f09a8314d5f6b6a2eedf82701f513e",Layout.PT_LOCAL_ENTRY),
         new Profile("QT100101-entry-20261108","com/itmc/register/service/RegisterListener.class","0dfd053113cd98d709473a5c52c2d1875108d017e6ea6167a26ff9f145d900d6",281,"54f2fd6fa37d7028f7a76c3f8069622574d070fbc0a0a43319fcfa4f3606d592",147,"2a793f281f5d6d01f79234161022b02bbd0e6b2881ba585fdad54e31107961f9","2d93664f32c1728b6a3c3ba63736e34bad5c747081f689363e30fb12b998e52f",Layout.LIBRARY_LOCAL_ENTRY),
         new Profile("QT30-local-entry-20261108","cn/itmc/analysis/common/sys/configuration/SysParamInit.class","1864277050a2ce63adeb51a3f5521bf533203c5b3059a5c0cc692b8fba95d618",377,"a79473e7892b9c6ef7eaf7ae35f9f2e86799e8755a28400e532eb5d247203fb1",118,"34c61eb026103cbe50d657faac21be56670e3fd051a91ed2dad1a78c6867efab","e5c411a91cdb8cb61646f50c7149a5d726c8a11284b91166da04c2ebe480aea1",Layout.QT30_LOCAL_ENTRY),
+        // Current XMT0102 has the same J1 component but a distinct complete application build.
+        // Its actual constructor product comes from classes/SystemSoft, not the XMT01 family name.
+        new Profile("XMT0102-entry-20261209","com/itmc/register/service/RegisterListener.class","6f4f4a9f6b1a464fefb2b47f928fe8997346511d6c8b30b76f8e581ab0822571",225,"4a8c2c2092fef40d8dfc8ade4146c1b5c872694b829c153d823e70b70fa05f65",107,"48a6251e4786b5a16d399269e70d35e76248f6478482822611758f1d790964cc","9c5a5b409bce3df0d5855d40792bc297cc51a2472c0ed4c0db1318b78e0fbff4",Layout.XMT_LOCAL_ENTRY),
+        // YX030505 starts from the first classpath SystemSoft and gates all requests on REGISTER_FLAG.
+        // Generated Lucene/SQLite data under three reviewed business folders is not startup wiring.
+        new Profile("YX030505-entry-20261209","com/itmc/utils/ProjectApplicationRunner.class","20135d3624062c3746fe13e01ff90fe3a66953babe5cab94d1857da741dd2243",415,"739485f0a5c6cfe5a6d096e14bc62e16a3a45e598fad912bbc73778c50e11c32",147,"e5af0d9ecb8d0211a40db7e4ef6f672bba841b9bbcc4bd14a347f9ac537651c5","818894286a1746cd08f29bd1bcecd6bd73fee3a3d8ab11953935b3ca919c8f20",Layout.YX305_CLASSES_LOCAL_ENTRY),
         new Profile("XMT0106-entry-20261108","com/itmc/register/service/RegisterListener.class","3a60505c228eb529cee51f5be058c9774d2134799b51b28ca8fe0b87073028ce",225,"6a5d688cfba6751acd006fb703a0f724e490d5ea0dbf02821f64c33590aba6e9",107,"48a6251e4786b5a16d399269e70d35e76248f6478482822611758f1d790964cc","e7c5ea418ef9ab3c7cdf04443b71ce0967ef1ca49eee348d2100248d3f44d4bf",Layout.XMT_LOCAL_ENTRY),
         new Profile("YT00123-entry-20261108","com/common/sys/configuration/SysParamInit.class","3a376103f2200bdf9dea33be43b8d0e907877701968d1cfc7ec4c8fe8ff9874b",664,"62eb86c5f351f12430961958f595566baa5a011018092bee74ae2312a35064d6",278,"db7e6ddf97496f6a485d923265d5ca440ab78079376bc34c4add846eb8ae672c","ec4eba595c24a3f6a528cc177367247fd61d6ae0c23bad9df86f3add21333503",Layout.YT_MAPPED_LOCAL_ENTRY),
         new Profile("YT00138-entry-20261108","com/common/sys/configuration/SysParamInit.class","3a376103f2200bdf9dea33be43b8d0e907877701968d1cfc7ec4c8fe8ff9874b",664,"a4e9ed3e5410e095cebf07c5d9aba6db5ff911d4f18269bd7f17166424d25192",278,"db7e6ddf97496f6a485d923265d5ca440ab78079376bc34c4add846eb8ae672c","466760bf23f0331b3800522bda80b6938a9edaee71f5bc0485b54ca34367d120",Layout.YT_GENERIC_LOCAL_ENTRY),
+        // These current YT builds have an earlier network-selected product mapping.
+        // Their generic YT001 local condition is useful evidence, not whole-entry acceptance.
+        new Profile("YT00127-cloud-entry-20261209","com/common/sys/configuration/SysParamInit.class","622b31a224bfce2fa0c39556e834c6f75d571528df8494a76c9ed4e289e1566c",668,"0b9241114b1b661f8a3c34647f158a6ef4180a03f6fee499693e880162291faf",278,"db7e6ddf97496f6a485d923265d5ca440ab78079376bc34c4add846eb8ae672c","6fa6d72d1fbf02e37a2deea2c7fbdeab33e485dfa81a7baa81560628c1245d03",Layout.YT_CLOUD_PRIOR_LOCAL_ENTRY),
+        new Profile("YT00128-29-cloud-entry-20261209","com/common/sys/configuration/SysParamInit.class","622b31a224bfce2fa0c39556e834c6f75d571528df8494a76c9ed4e289e1566c",668,"0b9241114b1b661f8a3c34647f158a6ef4180a03f6fee499693e880162291faf",278,"db7e6ddf97496f6a485d923265d5ca440ab78079376bc34c4add846eb8ae672c","8269bb51b9193018bcd4889d78929dd4946d4407ca0835dc490b0b87762db3da",Layout.YT_CLOUD_PRIOR_LOCAL_ENTRY),
         new Profile("QT1001-entry-20261031","com/itmc/register/service/RegisterListener.class",
                 "0dfd053113cd98d709473a5c52c2d1875108d017e6ea6167a26ff9f145d900d6",281,
                 "54f2fd6fa37d7028f7a76c3f8069622574d070fbc0a0a43319fcfa4f3606d592",147,
@@ -126,7 +168,15 @@ public final class LicenseRecoverReadOnlyJavaAlternateVerifier {
     static LicenseRecoverLicenseState verifyReviewed(File root,Profile[] profiles,LocalEvaluator evaluator,
             LongSupplier clock,LicenseRecoverReadOnlyJavaMachineIdentity.Identity identity,Runnable beforeRecheck) {
         try {
-            Snapshot first=snapshot(root.toPath());
+            // The reviewed YX305 entry loads config.xml from the classpath root.
+            // Its large Lucene/SQLite business data is not on that bootstrap path.
+            boolean yx305Only=profiles.length>0;
+            for(Profile profile:profiles)if(profile==null||profile.layout!=Layout.YX305_CLASSES_LOCAL_ENTRY)
+                yx305Only=false;
+            boolean ytCloudOnly=profiles.length>0;
+            for(Profile profile:profiles)if(profile==null||profile.layout!=Layout.YT_CLOUD_PRIOR_LOCAL_ENTRY)
+                ytCloudOnly=false;
+            Snapshot first=snapshot(root.toPath(),yx305Only,ytCloudOnly);
             for(Profile profile:profiles) {
                 if(!valid(profile))return LicenseRecoverLicenseState.scanError("Java 备用入口审核凭据损坏");
                 if(!profile.matches(first))continue;
@@ -136,7 +186,7 @@ public final class LicenseRecoverReadOnlyJavaAlternateVerifier {
                             "默认注册组件的 CodeSource 路径替换需要额外审核，未选择看似有效的其他注册文件");
                 evaluate(profile,first,evaluator,clock.getAsLong(),identity);
                 if(beforeRecheck!=null)beforeRecheck.run();
-                Snapshot second=snapshot(root.toPath());
+                Snapshot second=snapshot(root.toPath(),yx305Only,ytCloudOnly);
                 if(!profile.matches(second)||!first.identity().equals(second.identity()))
                     return LicenseRecoverLicenseState.unverified("Java 备用入口代码或配置在读取期间变化");
                 // A complete dependency re-read may cross an expiry boundary.
@@ -151,11 +201,12 @@ public final class LicenseRecoverReadOnlyJavaAlternateVerifier {
     }
     private static LicenseRecoverLicenseState evaluate(Profile p,Snapshot s,LocalEvaluator evaluator,long now,
             LicenseRecoverReadOnlyJavaMachineIdentity.Identity identity)throws Exception {
-        String effective=libraryLayout(p.layout)?"WEB-INF/lib/config.xml":"config.xml";
+        String effective=libraryLayout(p.layout)?"WEB-INF/lib/config.xml"
+                :p.layout==Layout.YX305_CLASSES_LOCAL_ENTRY?"WEB-INF/classes/config.xml":"config.xml";
         Item record=s.inputs.get(effective);
         String prefix="审核入口 "+p.id+"：";
         if(record==null)return LicenseRecoverLicenseState.localObservation(LicenseRecoverLicenseState.LocalCondition.NO_RECORD,
-                prefix+"当前生效路径 "+effective+" 缺失；data/config.xml 与 classes/config.xml 不能替代它；"
+                prefix+"当前生效路径 "+effective+" 缺失；其他目录的 config.xml 不能替代它；"
                 +(p.layout==Layout.DATABASE_PRODUCT_CHAIN?"启动还读取数据库产品信息并尝试产品映射、data/system.json 与通用产品后备；":"")
                 +"网络/HASP 或其他注册后备尚未证明失败，整体授权仍待核");
         Document config=xml(record.bytes);
@@ -200,9 +251,10 @@ public final class LicenseRecoverReadOnlyJavaAlternateVerifier {
         return layout==Layout.DEFAULT_LIBRARY||layout==Layout.LIBRARY_LOCAL_ENTRY;
     }
     private static boolean configuredLocalLayout(Layout layout) {
-        return layout==Layout.LIBRARY_LOCAL_ENTRY||layout==Layout.QT30_LOCAL_ENTRY
+        return layout==Layout.LIBRARY_LOCAL_ENTRY||layout==Layout.QT30_LOCAL_ENTRY||layout==Layout.PT_LOCAL_ENTRY
                 ||layout==Layout.XMT_LOCAL_ENTRY||layout==Layout.YT_MAPPED_LOCAL_ENTRY
-                ||layout==Layout.YT_GENERIC_LOCAL_ENTRY;
+                ||layout==Layout.YT_GENERIC_LOCAL_ENTRY||layout==Layout.YT_CLOUD_PRIOR_LOCAL_ENTRY
+                ||layout==Layout.YX305_CLASSES_LOCAL_ENTRY;
     }
     /** Current registration/product gate only; deployment/DB health and running process state are separate. */
     private static LicenseRecoverLicenseState evaluateConfiguredLocal(Profile p,Snapshot s,LocalEvaluator evaluator,
@@ -225,8 +277,12 @@ public final class LicenseRecoverReadOnlyJavaAlternateVerifier {
         } else if(p.layout==Layout.YT_GENERIC_LOCAL_ENTRY) {
             if(!"YT00138".equals(version))return configuredUnsupported(prefix,"当前模式超出已审核的通用产品后备分支");
             products.add("YT001");modes.add(version);selection="通用产品后备的构造产品及当前产品范围";
+        } else if(p.layout==Layout.YT_CLOUD_PRIOR_LOCAL_ENTRY) {
+            products.add("YT001");modes.add(version);
+            selection="动态云端映射之后的通用 YT001 候选及当前产品范围";
         } else {
-            String metadata=p.layout==Layout.QT30_LOCAL_ENTRY?"data/config.xml":"WEB-INF/classes/config.xml";
+            String metadata=p.layout==Layout.QT30_LOCAL_ENTRY||p.layout==Layout.PT_LOCAL_ENTRY
+                    ?"data/config.xml":"WEB-INF/classes/config.xml";
             Item system=s.inputs.get(metadata);
             if(system==null)return configuredUnsupported(prefix,"缺少确定构造产品与产品范围的实际元数据 "+metadata);
             Document productConfig=xml(system.bytes);
@@ -234,6 +290,26 @@ public final class LicenseRecoverReadOnlyJavaAlternateVerifier {
                 String product=lastSystemSoftValue(productConfig);
                 if(!token(product))return configuredUnsupported(prefix,"SystemSoft 最后赋值的构造产品形式未审核");
                 products.add(product);modes.add(version);selection="SystemSoft 最后赋值的构造产品及当前产品范围";
+            } else if(p.layout==Layout.PT_LOCAL_ENTRY) {
+                // IXmlUtil writes _SYS_PRODUCT_ID from data/SystemSoft/SoftVersionID;
+                // DataSourceConfig writes _SYS_PRODUCT_NUM from the root VersionID.
+                // RegisterUtil constructs exactly that product and tests each split mode.
+                String product=element(productConfig,"SystemSoft","SoftVersionID");
+                if(!token(product))return configuredUnsupported(prefix,"PT 构造产品缺失、重复或形式未审核");
+                products.add(product);modes.add(version);
+                selection="PT 实际元数据的构造产品及当前产品范围";
+            } else if(p.layout==Layout.YX305_CLASSES_LOCAL_ENTRY) {
+                // IXmlUtil writes PRODUCT_ALL_NUM from the first classpath
+                // SystemSoft/SoftVersionID and PRODUCT_INFO from regInfo.
+                // ProjectApplicationRunner constructs the first product and
+                // RegisterMain.getRegInfo checks the listed product scopes.
+                String configuredProducts=element(productConfig,"SystemSoft","SoftVersionID");
+                String configuredModes=element(productConfig,"SystemSoft","regInfo");
+                if(!tokens(configuredProducts)||!tokens(configuredModes))
+                    return configuredUnsupported(prefix,"YX305 构造产品或产品范围缺失、重复或形式未审核");
+                products.addAll(Arrays.asList(configuredProducts.split(",")));
+                modes.addAll(Arrays.asList(configuredModes.split(",")));
+                selection="classpath 首个构造产品及 regInfo 产品范围";
             } else {
                 String configuredProducts=element(productConfig,"SystemSoft","SoftVersionID");
                 String configuredModes=element(productConfig,"SystemSoft","regInfo");
@@ -246,7 +322,8 @@ public final class LicenseRecoverReadOnlyJavaAlternateVerifier {
         }
         if(identity==null)identity=LicenseRecoverReadOnlyJavaMachineIdentity.current();
         Check observed=null;
-        boolean strictTime=p.layout==Layout.YT_MAPPED_LOCAL_ENTRY||p.layout==Layout.YT_GENERIC_LOCAL_ENTRY;
+        boolean strictTime=p.layout==Layout.YT_MAPPED_LOCAL_ENTRY||p.layout==Layout.YT_GENERIC_LOCAL_ENTRY
+                ||p.layout==Layout.YT_CLOUD_PRIOR_LOCAL_ENTRY;
         if(strictTime&&now==Long.MAX_VALUE)return configuredUnsupported(prefix,"当前时间超出可审核边界");
         // YT's application gate uses Calendar.after(now), stricter than the library's date check.
         long predicateNow=strictTime?now+1L:now;
@@ -264,6 +341,13 @@ public final class LicenseRecoverReadOnlyJavaAlternateVerifier {
                     if(p.layout==Layout.YT_GENERIC_LOCAL_ENTRY&&s.inputs.get("data/system.json")!=null)
                         return LicenseRecoverLicenseState.localObservation(LicenseRecoverLicenseState.LocalCondition.SATISFIED,
                                 prefix+selection+"的本地条件通过；但先行 data/system.json 产品候选存在，尚未证明其分派结果，整体入口仍待核");
+                    if(p.layout==Layout.YT_CLOUD_PRIOR_LOCAL_ENTRY)
+                        return LicenseRecoverLicenseState.localObservation(LicenseRecoverLicenseState.LocalCondition.SATISFIED,
+                                prefix+selection+"的本地条件通过；"
+                                +(s.inputs.get("data/registerProduct.txt")==null
+                                    ?"当前本地产品映射缓存缺失；"
+                                    :"当前本地产品映射缓存存在，但仅在云端请求返回空值时使用；")
+                                +"先行云端产品映射及注册用户写回可改变实际分派，尚未证明通用候选被执行，整体入口仍待核");
                     return LicenseRecoverLicenseState.authorizationAcceptance(prefix
                             +"完整应用类、依赖及启动资源精确匹配；"+selection+"已定位；"
                             +"独立本地机器绑定、期限、无限计次、启动数值字段和产品范围通过，当前注册/产品入口接受；"
@@ -341,7 +425,9 @@ public final class LicenseRecoverReadOnlyJavaAlternateVerifier {
             for(Map.Entry<String,Item> e:group.entrySet())b.append(e.getKey()).append('\0').append(e.getValue()==null?"missing":e.getValue().identity).append('\n');return sha(b.toString().getBytes(StandardCharsets.UTF_8));}
         Profile fixture(String id,String anchor,Layout layout){return new Profile(id,anchor,classes.get(anchor).sha,classes.size(),digest(classes),libraries.size(),digest(libraries),digest(wiring),layout);}
     }
-    static Snapshot snapshot(Path input)throws IOException {
+    static Snapshot snapshot(Path input)throws IOException {return snapshot(input,false,false);}
+    static Snapshot snapshot(Path input,boolean yx305Only)throws IOException {return snapshot(input,yx305Only,false);}
+    static Snapshot snapshot(Path input,boolean yx305Only,boolean ytCloudOnly)throws IOException {
         Path root=input.toAbsolutePath().normalize(),classes=root.resolve("WEB-INF/classes"),lib=root.resolve("WEB-INF/lib");
         checkPath(root);checkPath(classes);checkPath(lib);Snapshot s=new Snapshot();
         try(java.util.stream.Stream<Path> tree=Files.walk(classes)) {
@@ -351,7 +437,7 @@ public final class LicenseRecoverReadOnlyJavaAlternateVerifier {
                 checkPath(p);if(Files.isDirectory(p,LinkOption.NOFOLLOW_LINKS))continue;
                 String rel=classes.relativize(p).toString().replace('\\','/'),lower=rel.toLowerCase(Locale.ROOT);
                 if(lower.endsWith(".class")){if(++count>20000)throw new IOException("class-limit");s.classes.put(rel,read(p,true,false));}
-                else if(!lower.equals("config.xml")) {
+                else if(!lower.equals("config.xml")&&!yx305BusinessData(lower,yx305Only)) {
                     Item resource=read(p,false,lower.endsWith(".properties"));
                     if(lower.endsWith(".properties")) {
                         resource=new Item(sha(bootstrapContent(resource.bytes)),resource.identity,null);
@@ -365,6 +451,8 @@ public final class LicenseRecoverReadOnlyJavaAlternateVerifier {
                 s.libraries.put(p.getFileName().toString(),read(p,false,false));
         }
         for(String rel:INPUTS)s.inputs.put(rel,optional(root.resolve(rel),false,true));
+        if(ytCloudOnly)s.inputs.put("data/registerProduct.txt",
+                optional(root.resolve("data/registerProduct.txt"),false,true));
         Item web=s.inputs.get("WEB-INF/web.xml");
         s.wiring.put("web/WEB-INF/web.xml",web==null?new Item(sha("absent".getBytes(StandardCharsets.UTF_8)),"missing",null):web);
         Item tomcatWeb=optional(root.resolve("WEB-INF/tomcat-web.xml"),false,false);
@@ -379,6 +467,18 @@ public final class LicenseRecoverReadOnlyJavaAlternateVerifier {
             }
         }
         return s;
+    }
+    /** Source-reviewed YX305 bootstrap never reads generated index or SQLite rows. */
+    private static boolean yx305BusinessData(String lower,boolean yx305Only) {
+        if(!yx305Only)return false;
+        if(!(lower.startsWith("similarityindex/")||lower.startsWith("sqlite/")
+                ||lower.startsWith("newsindex/")))return false;
+        // Keep config and executable resources sealed even inside a business-data folder.
+        return !(lower.endsWith(".properties")||lower.endsWith(".xml")
+                ||lower.endsWith(".json")||lower.endsWith(".yml")
+                ||lower.endsWith(".yaml")||lower.endsWith(".config")
+                ||lower.endsWith(".jar")||lower.endsWith(".dll")
+                ||lower.endsWith(".so")||lower.endsWith(".exe"));
     }
     private static final class Changed extends IOException { }
     private static final class LinkedInput extends IOException { }

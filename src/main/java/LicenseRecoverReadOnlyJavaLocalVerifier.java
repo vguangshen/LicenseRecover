@@ -67,7 +67,10 @@ public final class LicenseRecoverReadOnlyJavaLocalVerifier {
             "3c4fe44717a256cd750a10f13b79e5f060f40533af906946740762f1d8d135f4","DS35","WEB-INF/lib/config.xml","data/config.xml",false,false,"4987dbbee6343cb4d1a54aa1b688359b40b0629b00726c361ac2d9566926baf9,622a62914e810bddff29d43056fac0c85cfe7c5aa136bf34d36c890b3aadf86c"),
         new Profile("DS35-B-J1",COMMON,"7e3c316ed3e9ff3fb8c8b11fa6a4dd95bf37d334cfd4f7b82c3187b66cbb768e",312,
             "8413d06667497ad6b1bf0d09991510fbf968b2474aa7abb2069baaad3a0c544c",304,
-            "a0119ac6c673f7283d719143a887b12b43560404850d33e016fafb2028b9a738","DS35","WEB-INF/lib/config.xml","data/config.xml",false,false,"73fec168bb96c4d41013a15028cf4f7f00384f0b89ba4ebfb5a8b4d9aaf8db5a"),
+            "a0119ac6c673f7283d719143a887b12b43560404850d33e016fafb2028b9a738","DS35","WEB-INF/lib/config.xml","data/config.xml",false,false,
+            // DS3505/06 share every application class, JAR and other classpath resource.
+            // The second sealed receipt differs only in database URL/user/password lines.
+            "73fec168bb96c4d41013a15028cf4f7f00384f0b89ba4ebfb5a8b4d9aaf8db5a,c80d4c99066b618ba21a9d290bf0e0517f521402d18bf3e8f102bb09b1cb07d8"),
         new Profile("DS501-A-J1",LISTENER,"e9036df8f40fc800d344a6b8f134fb48ceca75812d48d30e6228f900f976fe12",965,
             "b5a80dc8ccb7aa9bc329a7bcca5bc92d74f098e9224dfe096b2d5241cc48d6fe",160,
             "8117318eb47a1ab4950adf173efc9fec13a7c98632cf86cc741cc5f2855790fc",null,"WEB-INF/lib/config.xml","WEB-INF/classes/config.xml",true,false,"4d782e30e56f362d7cda5c47852b4a9857ab12a478bdd909e1088e6911cdfb52,6e61424d619e24919119813cfbaa6c7492f901e1dfae7449e0683e7dc133eb07"),

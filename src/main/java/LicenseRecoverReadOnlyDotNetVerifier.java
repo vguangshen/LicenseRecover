@@ -62,13 +62,18 @@ public final class LicenseRecoverReadOnlyDotNetVerifier {
             LicenseRecoverReadOnlyMachineIdentity.Snapshot identity) throws Exception {
         Path config=root.toPath().resolve("config.xml");
         byte[] before=read(config,MAX_CONFIG);
+        boolean hasOverride=!element(parseXml(before),"reg","WebSerSoftNo").isEmpty();
         LicenseRecoverReadOnlyWmicCpuIdentity.Identity cpu=null;
-        if(!element(parseXml(before),"reg","WebSerSoftNo").isEmpty())cpu=LicenseRecoverReadOnlyWmicCpuIdentity.current();
-        LicenseRecoverLicenseState state=predicate(before,build.product,identity,Instant.now(),ZoneId.systemDefault(),cpu);
+        if(hasOverride&&build.wmicOverrideAudited)cpu=LicenseRecoverReadOnlyWmicCpuIdentity.current();
+        LicenseRecoverLicenseState state=hasOverride&&!build.wmicOverrideAudited
+                ?local(LicenseRecoverLicenseState.LocalCondition.UNSUPPORTED,"当前构建的 WebSerSoftNo 覆盖号分支未审核")
+                :predicate(before,build.product,identity,Instant.now(),ZoneId.systemDefault(),cpu);
         boolean stable=Arrays.equals(before,read(config,MAX_CONFIG))&&currentBuild(root)==build;
         state=retainIfStable(state,stable);
         if(!stable)return state;
-        state=predicate(before,build.product,identity,Instant.now(),ZoneId.systemDefault(),cpu);
+        state=hasOverride&&!build.wmicOverrideAudited
+                ?local(LicenseRecoverLicenseState.LocalCondition.UNSUPPORTED,"当前构建的 WebSerSoftNo 覆盖号分支未审核")
+                :predicate(before,build.product,identity,Instant.now(),ZoneId.systemDefault(),cpu);
         if(state.acceptance!=LicenseRecoverLicenseState.Acceptance.VERIFIED_USABLE)return state;
         return applyAuditScope(LicenseRecoverLicenseState.authorizationAcceptance(state.evidence
                 +"；site-root/config.xml SHA-256="+sha(before)

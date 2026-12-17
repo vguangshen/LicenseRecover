@@ -45,23 +45,42 @@ public final class LicenseRecoverReadOnlyJavaVerifier {
         }
     }
 
-    // Source-path/bytecode review: docs/JAVA_STATIC_ACCEPTANCE_PROOF.md.
+    // Source-path/bytecode reviews: docs/JAVA_STATIC_ACCEPTANCE_PROOF.md and
+    // docs/PT1002_STATIC_ACCEPTANCE_20261209.md.
     // These observations prove installed gate semantics. They do not establish
     // whether a vendor originally shipped these bytes or a Patch produced them.
     private static final Profile[] REVIEWED = {
         new Profile("DS24-static-gate-20261030", 329,
                 "c541462d172101b1b4359006aadc99b91c8882da01dd1b09ec5b8ef8cc01187d", 145,
                 "172eff9cdf258f709aae5c2c898a5f545ead3a3226c1a1e073a4e66541d915e3", 61,
-                "41a1c8c9b76a8de426d893f18fa6f572543638169a4a3b07ecbe223b62f9b027")
+                "41a1c8c9b76a8de426d893f18fa6f572543638169a4a3b07ecbe223b62f9b027"),
+        // Current PT1002: IStatic.<clinit> sets REGISTER_FLAG=true and the
+        // registered XssFilter tests that exact field before its license redirect.
+        new Profile("PT1002-static-gate-20261209", 598,
+                "f0be2c6a00c153e265925128288565eca00c8fdd97648fc1927ba5d7a84e5372", 209,
+                "1636deee9b7cf11170f699979d097c50ff047dab2135177ab18a58b1611ccd6a", 3507,
+                "e001d99fd3452b983f940620618133b94b175af0a10b4e279dd52459b72c7b73")
+    };
+
+    private static final String[][] REVIEWED_ANCHORS = {
+        {"global/IGlobal.class", "55b1a190d74a931bb47972c3bd812eff840d27552d4120cf56be8f3a69f835e6"},
+        {"com/itmc/education/common/bean/IStatic.class",
+            "8027d65d23be6b460444cde747c4fd59c6423f63352afb2bda031d31b5dd1614"}
     };
 
     public static LicenseRecoverLicenseState verify(File appRoot) {
-        // Most Java families use a different global class. A cheap positive-only
-        // anchor avoids hashing their complete dependency trees for an inapplicable proof.
+        // A cheap positive-only class anchor avoids hashing complete dependency
+        // trees when neither reviewed static gate can apply.
         if (appRoot == null) return LicenseRecoverLicenseState.unverified("缺少 Java 应用目录");
         try {
-            Item anchor = read(appRoot.toPath().resolve("WEB-INF/classes/global/IGlobal.class"), true);
-            if (!anchor.sha.equals("55b1a190d74a931bb47972c3bd812eff840d27552d4120cf56be8f3a69f835e6"))
+            boolean anchored = false;
+            for (String[] reviewed : REVIEWED_ANCHORS) {
+                try {
+                    Item anchor = read(appRoot.toPath().resolve("WEB-INF/classes").resolve(reviewed[0]), true);
+                    if (anchor.sha.equals(reviewed[1])) anchored = true;
+                } catch (NoSuchFileException absent) { /* Another reviewed family may still match. */ }
+            }
+            if (!anchored)
                 return LicenseRecoverLicenseState.unverified("Java 授权门槛入口未匹配审核版本");
         } catch (NoSuchFileException | UnsupportedLayout | Changed e) {
             return LicenseRecoverLicenseState.unverified("没有适用的 Java 静态授权门槛证明");
@@ -94,7 +113,10 @@ public final class LicenseRecoverReadOnlyJavaVerifier {
                         "静态授权门槛证明 " + profile.id + "：完整 " + profile.classCount
                         + " 个应用类、" + profile.libraryCount + " 个依赖和 "
                         + profile.configurationCount + " 个配置资源精确匹配；"
-                        + "启动注册及产品授权门槛默认放行；未执行目标代码；"
+                        + ("PT1002-static-gate-20261209".equals(profile.id)
+                            ? "当前全站过滤器的注册标志默认放行，后续数据库设置门槛独立；"
+                            : "启动注册及产品授权门槛默认放行；")
+                        + "未执行目标代码；"
                         + "不区分原生激活与代码修改，不证明厂商授权或可信 Patch 来源");
             }
             return LicenseRecoverLicenseState.unverified("当前 Java 构建未匹配已审核的完整授权门槛证明");
@@ -184,7 +206,8 @@ public final class LicenseRecoverReadOnlyJavaVerifier {
             for (Path file : sorted) out.libraries.items.put(relative(lib, file), read(file, false));
         }
         Path web = root.resolve("WEB-INF/web.xml");
-        out.configurations.items.put(relative(root, web), read(web, false));
+        if (Files.exists(web, LinkOption.NOFOLLOW_LINKS))
+            out.configurations.items.put(relative(root, web), read(web, false));
         Path tomcatWeb = root.resolve("WEB-INF/tomcat-web.xml");
         if (Files.exists(tomcatWeb,LinkOption.NOFOLLOW_LINKS))
             out.configurations.items.put(relative(root,tomcatWeb),read(tomcatWeb,false));
