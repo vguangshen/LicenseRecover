@@ -159,6 +159,9 @@ public final class LicenseRecoverModernGUIJavaPlan {
         String binaryRuntime = confirmedBinaryRuntimeProduct(
                 root, lib, soft, binaryFamily, newStyle, classesConfig.isFile());
         String configDrivenRuntime = confirmedConfigDrivenRuntimeProduct(root, soft, family);
+        if (blank(configDrivenRuntime) && !blank(soft)
+                && soft.toUpperCase(Locale.ROOT).matches("QT30[0-9]{3}"))
+            configDrivenRuntime = LicenseRecoverReadOnlyJavaAlternateVerifier.reviewedQt30RuntimeProduct(root, soft);
         boolean sharedPtProductCandidate = !blank(dataSoft) && !blank(soft)
                 && soft.toUpperCase(Locale.ROOT).matches("PT[0-9]{4,6}")
                 && dataSoft.toUpperCase(Locale.ROOT).matches("PT[0-9]{2,6}")

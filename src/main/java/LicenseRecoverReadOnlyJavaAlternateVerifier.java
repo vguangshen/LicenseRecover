@@ -76,6 +76,7 @@ public final class LicenseRecoverReadOnlyJavaAlternateVerifier {
         new Profile("PT0402-05-strict-entry-20261217","com/common/sys/configuration/SysParamInit.class","a07a6240c0d82890912478c1c427a352a47928b611f9d902f39fc5f43e453fc5",533,"bcbce7dfe097fcc1beace8f63fcd374c22e331e21b7c5d7f4abd58dc42c1e99e",254,"ace299f610130c22aeae1440f84eb0380e90fb085bb10642b1870a7b46e1117f","e14bdf3bbf239e442eaff3b8716b8747ec10022b2f5e307c77f936721e5eaab3",Layout.PT_LOCAL_ENTRY_STRICT),
         new Profile("QT100101-entry-20261108","com/itmc/register/service/RegisterListener.class","0dfd053113cd98d709473a5c52c2d1875108d017e6ea6167a26ff9f145d900d6",281,"54f2fd6fa37d7028f7a76c3f8069622574d070fbc0a0a43319fcfa4f3606d592",147,"2a793f281f5d6d01f79234161022b02bbd0e6b2881ba585fdad54e31107961f9","2d93664f32c1728b6a3c3ba63736e34bad5c747081f689363e30fb12b998e52f",Layout.LIBRARY_LOCAL_ENTRY),
         new Profile("QT30-local-entry-20261108","cn/itmc/analysis/common/sys/configuration/SysParamInit.class","1864277050a2ce63adeb51a3f5521bf533203c5b3059a5c0cc692b8fba95d618",377,"a79473e7892b9c6ef7eaf7ae35f9f2e86799e8755a28400e532eb5d247203fb1",118,"34c61eb026103cbe50d657faac21be56670e3fd051a91ed2dad1a78c6867efab","e5c411a91cdb8cb61646f50c7149a5d726c8a11284b91166da04c2ebe480aea1",Layout.QT30_LOCAL_ENTRY),
+        new Profile("QT30-legacy-wiring-local-20261218","cn/itmc/analysis/common/sys/configuration/SysParamInit.class","1864277050a2ce63adeb51a3f5521bf533203c5b3059a5c0cc692b8fba95d618",377,"a79473e7892b9c6ef7eaf7ae35f9f2e86799e8755a28400e532eb5d247203fb1",118,"34c61eb026103cbe50d657faac21be56670e3fd051a91ed2dad1a78c6867efab","a995ce5b0ecd8adefcdce6751db4e010b2ca2fecb8cb50d8366cb54e14d07415",Layout.QT30_LOCAL_ENTRY),
         // Current XMT0102 has the same J1 component but a distinct complete application build.
         // Its actual constructor product comes from classes/SystemSoft, not the XMT01 family name.
         new Profile("XMT0102-entry-20261209","com/itmc/register/service/RegisterListener.class","6f4f4a9f6b1a464fefb2b47f928fe8997346511d6c8b30b76f8e581ab0822571",225,"4a8c2c2092fef40d8dfc8ade4146c1b5c872694b829c153d823e70b70fa05f65",107,"48a6251e4786b5a16d399269e70d35e76248f6478482822611758f1d790964cc","9c5a5b409bce3df0d5855d40792bc297cc51a2472c0ed4c0db1318b78e0fbff4",Layout.XMT_LOCAL_ENTRY),
@@ -149,6 +150,26 @@ public final class LicenseRecoverReadOnlyJavaAlternateVerifier {
             Snapshot second=snapshot(appRoot.toPath());
             if(!first.identity().equals(second.identity()))return null;
             return product;
+        }catch(Exception unavailable){return null;}
+    }
+
+    /** Reviewed QT30 startup constructs the first configured product, independently of the site name. */
+    static String reviewedQt30RuntimeProduct(File appRoot,String softVersionId) {
+        if(appRoot==null||softVersionId==null||!softVersionId.matches("(?i)QT30[0-9]{3}"))return null;
+        try {
+            Snapshot first=snapshot(appRoot.toPath());
+            boolean matched=false;
+            for(Profile profile:REVIEWED)if(profile.layout==Layout.QT30_LOCAL_ENTRY
+                    &&profile.matches(first)){matched=true;break;}
+            if(!matched)return null;
+            Item metadata=first.inputs.get("data/config.xml"),yaml=first.inputs.get("systemConfig.yml");
+            if(metadata==null||yaml==null)return null;
+            String configured=element(xml(metadata.bytes),"SystemSoft","SoftVersionID");
+            String version=properties(yaml.bytes).getProperty("global.system.VersionID");
+            if(!tokens(configured)||!softVersionId.equalsIgnoreCase(version))return null;
+            String product=configured.split(",",-1)[0];
+            Snapshot second=snapshot(appRoot.toPath());
+            return first.identity().equals(second.identity())?product:null;
         }catch(Exception unavailable){return null;}
     }
 
