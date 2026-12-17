@@ -17,6 +17,28 @@ public final class LicenseRecoverReadOnlyJavaScannerTest {
         return LicenseRecoverReadOnlyJavaScanner.scanWith(ROOT,provider(gate,calls,0),provider(local,calls,1),provider(startup,calls,2));
     }
     public static void main(String[] args) {
+        LicenseRecoverReadOnlyJavaScanner.Result separated=
+                LicenseRecoverReadOnlyJavaScanner.inspectWith(ROOT,root->GATE,root->LOCAL,root->STARTUP,
+                        root->LicenseRecoverReadOnlyCodeEvidence.unassessed("synthetic component"));
+        check(separated.staticEntryEvidence==GATE&&separated.localRecordEvidence==LOCAL
+                        &&separated.startupEntryEvidence==STARTUP,
+                "all evaluated read-only channels remain independently available");
+        check(separated.channelSummary().contains(GATE.evidence)
+                        &&separated.channelSummary().contains(LOCAL.evidence)
+                        &&separated.channelSummary().contains(STARTUP.evidence),
+                "read-only report preserves all channel reasons");
+        LicenseRecoverLicenseState decisiveGate=
+                LicenseRecoverLicenseState.authorizationAcceptance("synthetic decisive gate");
+        LicenseRecoverReadOnlyJavaScanner.Result shortCircuit=
+                LicenseRecoverReadOnlyJavaScanner.inspectWith(ROOT,root->decisiveGate,
+                        root->{throw new AssertionError("local must not execute");},
+                        root->{throw new AssertionError("startup must not execute");},
+                        root->LicenseRecoverReadOnlyCodeEvidence.unassessed("synthetic component"));
+        check(shortCircuit.staticEntryEvidence==decisiveGate&&shortCircuit.localRecordEvidence==null
+                        &&shortCircuit.startupEntryEvidence==null,
+                "unevaluated channels remain absent instead of implying success");
+        check(shortCircuit.channelSummary().contains("未执行（先前证据已决）"),
+                "short-circuited channels cannot appear as verified");
         LicenseRecoverLicenseState accepted=LicenseRecoverLicenseState.authorizationAcceptance("synthetic complete current condition");
         LicenseRecoverLicenseState rejected=LicenseRecoverLicenseState.authorizationRejection("synthetic complete entry rejection",LicenseRecoverLicenseState.LocalCondition.PRODUCT_MISMATCH);
         LicenseRecoverLicenseState error=LicenseRecoverLicenseState.scanError("synthetic read error");

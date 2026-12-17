@@ -89,6 +89,7 @@ public final class LicenseRecoverReadOnlyInspection {
                     +(protocol==null?"":"；协议识别="+protocol.summary())
                     + "；独立只读判定=" + (state.acceptance == LicenseRecoverLicenseState.Acceptance.VERIFIED_USABLE ? "通过"
                         : state.acceptance == LicenseRecoverLicenseState.Acceptance.VERIFIED_REJECTED ? "明确拒绝" : "未确认")
+                    + ("JAVA".equals(runtime)?"；证据分层="+acceptanceEvidence:"")
                     + "；未执行目标原生代码；" + nativeVerifierSafety;
         }
         public String toJson() { return toJson(1); }
@@ -246,8 +247,10 @@ public final class LicenseRecoverReadOnlyInspection {
             } else {
                 LicenseRecoverReadOnlyJavaScanner.Result scan=LicenseRecoverReadOnlyJavaScanner.inspect(root);
                 accepted=scan.state;codeEvidence=scan.codeEvidence;
+                acceptanceEvidence=scan.channelSummary();
             }
-            acceptanceEvidence=accepted.evidence;
+            if(runtime==LicenseRecoverReadOnlyPatchScanner.Runtime.DOTNET)
+                acceptanceEvidence=accepted.evidence;
             if(accepted.isScanError()) {state=accepted;reason=accepted.evidence;}
             else {
                 try {

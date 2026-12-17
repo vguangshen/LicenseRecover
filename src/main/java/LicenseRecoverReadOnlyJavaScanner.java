@@ -10,8 +10,21 @@ public final class LicenseRecoverReadOnlyJavaScanner {
     public static final class Result {
         public final LicenseRecoverLicenseState state;
         public final LicenseRecoverReadOnlyCodeEvidence codeEvidence;
-        private Result(LicenseRecoverLicenseState state,LicenseRecoverReadOnlyCodeEvidence evidence) {
+        public final LicenseRecoverLicenseState staticEntryEvidence;
+        public final LicenseRecoverLicenseState localRecordEvidence;
+        public final LicenseRecoverLicenseState startupEntryEvidence;
+        private Result(LicenseRecoverLicenseState state,LicenseRecoverReadOnlyCodeEvidence evidence,
+                LicenseRecoverLicenseState gate,LicenseRecoverLicenseState local,LicenseRecoverLicenseState startup) {
             this.state=state;this.codeEvidence=evidence;
+            this.staticEntryEvidence=gate;this.localRecordEvidence=local;this.startupEntryEvidence=startup;
+        }
+        public String channelSummary() {
+            return "静态入口〔"+description(staticEntryEvidence)+"〕；本地记录〔"
+                    +description(localRecordEvidence)+"〕；启动入口〔"
+                    +description(startupEntryEvidence)+"〕";
+        }
+        private static String description(LicenseRecoverLicenseState channel) {
+            return channel==null?"未执行（先前证据已决）":channel.evidence;
         }
     }
 
@@ -42,7 +55,7 @@ public final class LicenseRecoverReadOnlyJavaScanner {
         Decision decision=decide(appRoot,gateProvider,localProvider,startupProvider);
         if(decision.gateAccepted)component=LicenseRecoverReadOnlyCodeEvidence.staticBypass(component,
                 decision.state.evidence,"LicenseRecoverReadOnlyJavaVerifier.verify; docs/JAVA_STATIC_ACCEPTANCE_PROOF.md");
-        return new Result(decision.state,component);
+        return new Result(decision.state,component,decision.gate,decision.local,decision.startup);
     }
 
     /** Synthetic orchestration seam; production providers and audit catalogs stay fixed. */
@@ -53,23 +66,29 @@ public final class LicenseRecoverReadOnlyJavaScanner {
 
     private static final class Decision {
         final LicenseRecoverLicenseState state;final boolean gateAccepted;
-        Decision(LicenseRecoverLicenseState state,boolean gateAccepted){this.state=state;this.gateAccepted=gateAccepted;}
+        final LicenseRecoverLicenseState gate,local,startup;
+        Decision(LicenseRecoverLicenseState state,boolean gateAccepted,
+                LicenseRecoverLicenseState gate,LicenseRecoverLicenseState local,LicenseRecoverLicenseState startup){
+            this.state=state;this.gateAccepted=gateAccepted;
+            this.gate=gate;this.local=local;this.startup=startup;
+        }
     }
     private static Decision decide(File appRoot,Provider gateProvider,
             Provider localProvider,Provider startupProvider) {
-        if(appRoot==null)return new Decision(LicenseRecoverLicenseState.unverified("缺少 Java 应用目录"),false);
+        if(appRoot==null)return new Decision(LicenseRecoverLicenseState.unverified("缺少 Java 应用目录"),
+                false,null,null,null);
         if(gateProvider==null||localProvider==null||startupProvider==null)
             throw new IllegalArgumentException("all Java evidence providers are required");
         LicenseRecoverLicenseState gate=required(gateProvider.inspect(appRoot));
         if(finalEvidence(gate))return new Decision(gate,
-                gate.acceptance==LicenseRecoverLicenseState.Acceptance.VERIFIED_USABLE);
+                gate.acceptance==LicenseRecoverLicenseState.Acceptance.VERIFIED_USABLE,gate,null,null);
         LicenseRecoverLicenseState local=required(localProvider.inspect(appRoot));
-        if(finalEvidence(local))return new Decision(local,false);
+        if(finalEvidence(local))return new Decision(local,false,gate,local,null);
         LicenseRecoverLicenseState startup=required(startupProvider.inspect(appRoot));
         if(finalEvidence(startup)||startup.localCondition!=LicenseRecoverLicenseState.LocalCondition.NOT_CHECKED)
-            return new Decision(startup,false);
+            return new Decision(startup,false,gate,local,startup);
         return new Decision(local.localCondition!=LicenseRecoverLicenseState.LocalCondition.NOT_CHECKED
-                ?local:unresolved(gate,local,startup),false);
+                ?local:unresolved(gate,local,startup),false,gate,local,startup);
     }
 
     private static LicenseRecoverLicenseState required(LicenseRecoverLicenseState state) {
