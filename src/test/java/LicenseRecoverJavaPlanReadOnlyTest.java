@@ -127,6 +127,20 @@ public final class LicenseRecoverJavaPlanReadOnlyTest {
                     "PT directory fallback must be eligible for native preflights without SoftVersionID cross-check");
             check("PT0405".equals(LicenseRecoverModernGUIAutoRecovery.ptDirectoryRegStrFallback(fallbackPlan)),
                     "explicit PT recovery can use the directory as RegStr when no existing value is available");
+            Path unknownSharedRoot = temp.resolve("shared-PT0405").resolve("PT0405");
+            Files.createDirectories(unknownSharedRoot.resolve("WEB-INF/lib"));
+            Files.createDirectories(unknownSharedRoot.resolve("data"));
+            Files.copy(lib.resolve("ITMCReg.jar"),unknownSharedRoot.resolve("WEB-INF/lib/ITMCReg.jar"));
+            Files.write(unknownSharedRoot.resolve("systemConfig.yml"),
+                    "global.system.VersionID=PT0405\n".getBytes(StandardCharsets.UTF_8));
+            Files.write(unknownSharedRoot.resolve("data/config.xml"),
+                    "<ROOT><SystemSoft><SoftVersionID>PT04</SoftVersionID></SystemSoft></ROOT>"
+                            .getBytes(StandardCharsets.UTF_8));
+            LicenseRecoverModernGUIJavaPlan unknownShared =
+                    LicenseRecoverModernGUIJavaPlan.inspectReadOnly(unknownSharedRoot.toFile());
+            check(unknownShared.runtimeProductId == null && unknownShared.directoryFallbackId == null
+                            && !LicenseRecoverModernGUIAutoRecovery.javaOneClickEligible(unknownShared),
+                    "an unreviewed shared PT constructor product must not fall back to the module directory");
             check(fallbackPlan.regStr == null && !fallbackPlan.automaticRecoveryReady
                             && !Files.exists(sentinel),
                     "computing the explicit PT fallback must not mutate the read-only plan or execute target code");

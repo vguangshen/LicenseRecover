@@ -159,6 +159,13 @@ public final class LicenseRecoverModernGUIJavaPlan {
         String binaryRuntime = confirmedBinaryRuntimeProduct(
                 root, lib, soft, binaryFamily, newStyle, classesConfig.isFile());
         String configDrivenRuntime = confirmedConfigDrivenRuntimeProduct(root, soft, family);
+        boolean sharedPtProductCandidate = !blank(dataSoft) && !blank(soft)
+                && soft.toUpperCase(Locale.ROOT).matches("PT[0-9]{4,6}")
+                && dataSoft.toUpperCase(Locale.ROOT).matches("PT[0-9]{2,6}")
+                && !soft.equalsIgnoreCase(dataSoft)
+                && soft.toUpperCase(Locale.ROOT).startsWith(dataSoft.toUpperCase(Locale.ROOT));
+        if (blank(configDrivenRuntime) && sharedPtProductCandidate)
+            configDrivenRuntime = LicenseRecoverReadOnlyJavaAlternateVerifier.reviewedPtRuntimeProduct(root, soft);
         String startupRuntime = blank(binaryRuntime) && blank(configDrivenRuntime)
                 ? confirmedStartupRuntimeProduct(root, lib, soft, family) : null;
         String confirmedClassesRuntime = ("QT401".equalsIgnoreCase(confirmedClassesFamily)
@@ -172,7 +179,9 @@ public final class LicenseRecoverModernGUIJavaPlan {
                 : (!blank(startupRuntime) ? startupRuntime : confirmedClassesRuntime))));
         // Directory naming is a fallback for unresolved PT identities, not license proof.
         // It deliberately does not require or override SoftVersionID.
+        // A shared constructor product cannot be replaced by the module's folder name.
         String directoryFallback = directoryMapping == null && blank(runtimeProduct)
+                && !sharedPtProductCandidate
                 ? ptDirectoryIdFallback(root) : null;
         File jar = findRegJar(lib);
         boolean packed = jar != null && isVirboxPackedJar(jar);

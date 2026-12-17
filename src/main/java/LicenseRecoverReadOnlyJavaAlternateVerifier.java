@@ -13,7 +13,7 @@ import org.w3c.dom.*;
 public final class LicenseRecoverReadOnlyJavaAlternateVerifier {
     private LicenseRecoverReadOnlyJavaAlternateVerifier() { }
     enum Layout { DEFAULT_LIBRARY, SERVLET_ROOT, DATABASE_PRODUCT_CHAIN, XMT_ANY_MODE,
-        LIBRARY_LOCAL_ENTRY, QT30_LOCAL_ENTRY, PT_LOCAL_ENTRY, XMT_LOCAL_ENTRY,
+        LIBRARY_LOCAL_ENTRY, QT30_LOCAL_ENTRY, PT_LOCAL_ENTRY, PT_LOCAL_ENTRY_STRICT, XMT_LOCAL_ENTRY,
         YT_MAPPED_LOCAL_ENTRY, YT_GENERIC_LOCAL_ENTRY, YT_CLOUD_PRIOR_LOCAL_ENTRY,
         YX305_CLASSES_LOCAL_ENTRY }
     static final class Profile {
@@ -69,6 +69,11 @@ public final class LicenseRecoverReadOnlyJavaAlternateVerifier {
         new Profile("PT0403-entry-20261209","com/common/sys/configuration/SysParamInit.class","aea6455c0f9d486d70fa5804ac4dcc55469a8c2425f4b3fe1a60ce7359840a5c",513,"0216dfa783cfcfeff545843e9b388d6b21abb1885ee7996487441923189e79bf",254,"ace299f610130c22aeae1440f84eb0380e90fb085bb10642b1870a7b46e1117f","08b0e0d05a14ed97d55558f6a0fefc2d3c4d512c469c7ef2096c46812b361ffb",Layout.PT_LOCAL_ENTRY),
         new Profile("PT0404-entry-20261209","com/common/sys/configuration/SysParamInit.class","aea6455c0f9d486d70fa5804ac4dcc55469a8c2425f4b3fe1a60ce7359840a5c",513,"0216dfa783cfcfeff545843e9b388d6b21abb1885ee7996487441923189e79bf",254,"ace299f610130c22aeae1440f84eb0380e90fb085bb10642b1870a7b46e1117f","48ded81ac84d941debf1047a86ff1138f65af8a6d6edcce56df75c44b6f84a60",Layout.PT_LOCAL_ENTRY),
         new Profile("PT0405-entry-20261209","com/common/sys/configuration/SysParamInit.class","aea6455c0f9d486d70fa5804ac4dcc55469a8c2425f4b3fe1a60ce7359840a5c",513,"0216dfa783cfcfeff545843e9b388d6b21abb1885ee7996487441923189e79bf",254,"ace299f610130c22aeae1440f84eb0380e90fb085bb10642b1870a7b46e1117f","353db50760c0bd31e0928fd49a20d59bd5f09a8314d5f6b6a2eedf82701f513e",Layout.PT_LOCAL_ENTRY),
+        // The 533-class PT build adds a strict registerTimeValid(endDate.after(now))
+        // check before setting REGISTER_FLAG. It retains the J1 component, product
+        // selection and XssFilter gate, but has its own complete class/resource receipts.
+        new Profile("PT0401-strict-entry-20261217","com/common/sys/configuration/SysParamInit.class","a07a6240c0d82890912478c1c427a352a47928b611f9d902f39fc5f43e453fc5",533,"bcbce7dfe097fcc1beace8f63fcd374c22e331e21b7c5d7f4abd58dc42c1e99e",254,"ace299f610130c22aeae1440f84eb0380e90fb085bb10642b1870a7b46e1117f","6a4ddefb05dac776e59cd36076ab7b9573f41114b08e78be355e2ceff30d9b5b",Layout.PT_LOCAL_ENTRY_STRICT),
+        new Profile("PT0402-05-strict-entry-20261217","com/common/sys/configuration/SysParamInit.class","a07a6240c0d82890912478c1c427a352a47928b611f9d902f39fc5f43e453fc5",533,"bcbce7dfe097fcc1beace8f63fcd374c22e331e21b7c5d7f4abd58dc42c1e99e",254,"ace299f610130c22aeae1440f84eb0380e90fb085bb10642b1870a7b46e1117f","e14bdf3bbf239e442eaff3b8716b8747ec10022b2f5e307c77f936721e5eaab3",Layout.PT_LOCAL_ENTRY_STRICT),
         new Profile("QT100101-entry-20261108","com/itmc/register/service/RegisterListener.class","0dfd053113cd98d709473a5c52c2d1875108d017e6ea6167a26ff9f145d900d6",281,"54f2fd6fa37d7028f7a76c3f8069622574d070fbc0a0a43319fcfa4f3606d592",147,"2a793f281f5d6d01f79234161022b02bbd0e6b2881ba585fdad54e31107961f9","2d93664f32c1728b6a3c3ba63736e34bad5c747081f689363e30fb12b998e52f",Layout.LIBRARY_LOCAL_ENTRY),
         new Profile("QT30-local-entry-20261108","cn/itmc/analysis/common/sys/configuration/SysParamInit.class","1864277050a2ce63adeb51a3f5521bf533203c5b3059a5c0cc692b8fba95d618",377,"a79473e7892b9c6ef7eaf7ae35f9f2e86799e8755a28400e532eb5d247203fb1",118,"34c61eb026103cbe50d657faac21be56670e3fd051a91ed2dad1a78c6867efab","e5c411a91cdb8cb61646f50c7149a5d726c8a11284b91166da04c2ebe480aea1",Layout.QT30_LOCAL_ENTRY),
         // Current XMT0102 has the same J1 component but a distinct complete application build.
@@ -123,6 +128,28 @@ public final class LicenseRecoverReadOnlyJavaAlternateVerifier {
 
     public static LicenseRecoverLicenseState verify(File appRoot) {
         return verifyAnchored(appRoot,REVIEWED);
+    }
+
+    /** Exact reviewed PT build: return the constructor product from its own startup inputs. */
+    static String reviewedPtRuntimeProduct(File appRoot,String softVersionId) {
+        if(appRoot==null||softVersionId==null||!softVersionId.matches("(?i)PT[0-9]{4,6}"))return null;
+        try {
+            Snapshot first=snapshot(appRoot.toPath());
+            boolean matched=false;
+            for(Profile profile:REVIEWED)if(profile.layout==Layout.PT_LOCAL_ENTRY_STRICT
+                    &&profile.matches(first)){matched=true;break;}
+            if(!matched)return null;
+            Item metadata=first.inputs.get("data/config.xml"),yaml=first.inputs.get("systemConfig.yml");
+            if(metadata==null||yaml==null)return null;
+            String product=element(xml(metadata.bytes),"SystemSoft","SoftVersionID");
+            String version=properties(yaml.bytes).getProperty("global.system.VersionID");
+            if(!token(product)||!softVersionId.equalsIgnoreCase(version)
+                    ||!softVersionId.toUpperCase(Locale.ROOT).startsWith(product.toUpperCase(Locale.ROOT)))
+                return null;
+            Snapshot second=snapshot(appRoot.toPath());
+            if(!first.identity().equals(second.identity()))return null;
+            return product;
+        }catch(Exception unavailable){return null;}
     }
 
     /** An unchanged anchor can belong to several complete builds. It is only a candidate filter. */
@@ -252,6 +279,7 @@ public final class LicenseRecoverReadOnlyJavaAlternateVerifier {
     }
     private static boolean configuredLocalLayout(Layout layout) {
         return layout==Layout.LIBRARY_LOCAL_ENTRY||layout==Layout.QT30_LOCAL_ENTRY||layout==Layout.PT_LOCAL_ENTRY
+                ||layout==Layout.PT_LOCAL_ENTRY_STRICT
                 ||layout==Layout.XMT_LOCAL_ENTRY||layout==Layout.YT_MAPPED_LOCAL_ENTRY
                 ||layout==Layout.YT_GENERIC_LOCAL_ENTRY||layout==Layout.YT_CLOUD_PRIOR_LOCAL_ENTRY
                 ||layout==Layout.YX305_CLASSES_LOCAL_ENTRY;
@@ -282,6 +310,7 @@ public final class LicenseRecoverReadOnlyJavaAlternateVerifier {
             selection="动态云端映射之后的通用 YT001 候选及当前产品范围";
         } else {
             String metadata=p.layout==Layout.QT30_LOCAL_ENTRY||p.layout==Layout.PT_LOCAL_ENTRY
+                    ||p.layout==Layout.PT_LOCAL_ENTRY_STRICT
                     ?"data/config.xml":"WEB-INF/classes/config.xml";
             Item system=s.inputs.get(metadata);
             if(system==null)return configuredUnsupported(prefix,"缺少确定构造产品与产品范围的实际元数据 "+metadata);
@@ -290,7 +319,7 @@ public final class LicenseRecoverReadOnlyJavaAlternateVerifier {
                 String product=lastSystemSoftValue(productConfig);
                 if(!token(product))return configuredUnsupported(prefix,"SystemSoft 最后赋值的构造产品形式未审核");
                 products.add(product);modes.add(version);selection="SystemSoft 最后赋值的构造产品及当前产品范围";
-            } else if(p.layout==Layout.PT_LOCAL_ENTRY) {
+            } else if(p.layout==Layout.PT_LOCAL_ENTRY||p.layout==Layout.PT_LOCAL_ENTRY_STRICT) {
                 // IXmlUtil writes _SYS_PRODUCT_ID from data/SystemSoft/SoftVersionID;
                 // DataSourceConfig writes _SYS_PRODUCT_NUM from the root VersionID.
                 // RegisterUtil constructs exactly that product and tests each split mode.
@@ -323,9 +352,9 @@ public final class LicenseRecoverReadOnlyJavaAlternateVerifier {
         if(identity==null)identity=LicenseRecoverReadOnlyJavaMachineIdentity.current();
         Check observed=null;
         boolean strictTime=p.layout==Layout.YT_MAPPED_LOCAL_ENTRY||p.layout==Layout.YT_GENERIC_LOCAL_ENTRY
-                ||p.layout==Layout.YT_CLOUD_PRIOR_LOCAL_ENTRY;
+                ||p.layout==Layout.YT_CLOUD_PRIOR_LOCAL_ENTRY||p.layout==Layout.PT_LOCAL_ENTRY_STRICT;
         if(strictTime&&now==Long.MAX_VALUE)return configuredUnsupported(prefix,"当前时间超出可审核边界");
-        // YT's application gate uses Calendar.after(now), stricter than the library's date check.
+        // YT and current PT application gates use Calendar.after(now), stricter than the library's date check.
         long predicateNow=strictTime?now+1L:now;
         // Observe the first actual constructor candidate. Its local failure does not prove
         // its network/HASP fallbacks failed, so later constructor selection remains unknown.

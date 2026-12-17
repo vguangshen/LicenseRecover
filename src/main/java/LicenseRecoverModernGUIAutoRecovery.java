@@ -552,7 +552,9 @@ public final class LicenseRecoverModernGUIAutoRecovery {
         if (plan == null || !plan.detected || plan.appRoot == null
                 || plan.regJar == null || !plan.regJar.isFile()) return false;
         String id = javaRecoveryProductId(plan);
-        if (blank(id) || !id.matches("(?i)PT\\d{4,6}")) return false;
+        // PT04 is the constructor product of the reviewed shared PT build;
+        // directory-name fallbacks still require a concrete four-digit module ID.
+        if (blank(id) || !id.matches("(?i)PT\\d{2,6}")) return false;
         File data = new File(plan.appRoot, "data" + File.separator + "config.xml");
         File classes = new File(plan.appRoot, "WEB-INF" + File.separator + "classes"
                 + File.separator + "config.xml");

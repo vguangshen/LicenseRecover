@@ -239,13 +239,15 @@ public final class LicenseRecoverReadOnlyJavaAlternateVerifierTest {
                 LicenseRecoverReadOnlyJavaAlternateVerifier.Layout.LIBRARY_LOCAL_ENTRY,
                 LicenseRecoverReadOnlyJavaAlternateVerifier.Layout.QT30_LOCAL_ENTRY,
                 LicenseRecoverReadOnlyJavaAlternateVerifier.Layout.PT_LOCAL_ENTRY,
+                LicenseRecoverReadOnlyJavaAlternateVerifier.Layout.PT_LOCAL_ENTRY_STRICT,
                 LicenseRecoverReadOnlyJavaAlternateVerifier.Layout.XMT_LOCAL_ENTRY,
                 LicenseRecoverReadOnlyJavaAlternateVerifier.Layout.YT_MAPPED_LOCAL_ENTRY,
                 LicenseRecoverReadOnlyJavaAlternateVerifier.Layout.YT_GENERIC_LOCAL_ENTRY};
         put(root,"WEB-INF/classes/config.xml","<root><SystemSoft><SoftVersionID>P1</SoftVersionID><regInfo>P1</regInfo></SystemSoft></root>");
         put(root,"data/config.xml","<root><SystemSoft><SoftVersionID>P1,P2</SoftVersionID><regInfo>A,B</regInfo></SystemSoft></root>");
         for(LicenseRecoverReadOnlyJavaAlternateVerifier.Layout layout:layouts) {
-            if(layout==LicenseRecoverReadOnlyJavaAlternateVerifier.Layout.PT_LOCAL_ENTRY)
+            if(layout==LicenseRecoverReadOnlyJavaAlternateVerifier.Layout.PT_LOCAL_ENTRY
+                    ||layout==LicenseRecoverReadOnlyJavaAlternateVerifier.Layout.PT_LOCAL_ENTRY_STRICT)
                 put(root,"data/config.xml","<root><SystemSoft><SoftVersionID>P1</SoftVersionID></SystemSoft></root>");
             String version=layout==LicenseRecoverReadOnlyJavaAlternateVerifier.Layout.YT_MAPPED_LOCAL_ENTRY?"YT00123"
                     :layout==LicenseRecoverReadOnlyJavaAlternateVerifier.Layout.YT_GENERIC_LOCAL_ENTRY?"YT00138":"MODE";
@@ -260,6 +262,13 @@ public final class LicenseRecoverReadOnlyJavaAlternateVerifierTest {
             check(accepted.authorization==LicenseRecoverLicenseState.Authorization.UNVERIFIED
                     &&accepted.codeIntegrity==LicenseRecoverLicenseState.CodeIntegrity.UNKNOWN,
                     "configured acceptance remains separate from native validity and Patch provenance");
+            if(layout==LicenseRecoverReadOnlyJavaAlternateVerifier.Layout.PT_LOCAL_ENTRY_STRICT) {
+                check(inspect(root,current,(a,b,c,d,time)->new LicenseRecoverReadOnlyJavaAlternateVerifier.Check(
+                        time<2L?LicenseRecoverLicenseState.LocalCondition.SATISFIED:LicenseRecoverLicenseState.LocalCondition.EXPIRED,
+                        "strict PT expiry instant",time<2L,time<2L,true,false),null)
+                        .acceptance==LicenseRecoverLicenseState.Acceptance.UNVERIFIED,
+                        "current PT strict expiry cannot inherit the library's inclusive date boundary");
+            }
             for(String mode:new String[]{"2","3"}) {
                 put(root,path,"<root><reg><regType>"+mode+"</regType><regName>PRIVATE_RECORD</regName></reg></root>");
                 final int[] primitiveCalls={0};
