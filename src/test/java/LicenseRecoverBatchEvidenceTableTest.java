@@ -58,10 +58,12 @@ public final class LicenseRecoverBatchEvidenceTableTest {
         check(table.convertColumnIndexToModel(2) == 8, "authorization state must immediately follow application");
         check(table.convertColumnIndexToModel(3) == 12 && table.convertColumnIndexToModel(4) == 13
                         && table.convertColumnIndexToModel(5) == 9, "evidence, peers and reason remain visible");
-        check("授权状态".equals(table.getColumnName(2)) && "代码证据".equals(table.getColumnName(3))
-                        && "同系列识别".equals(table.getColumnName(4)) && "检测原因".equals(table.getColumnName(5)),
+        check("当前入口状态".equals(table.getColumnName(2)) && "代码证据".equals(table.getColumnName(3))
+                        && "同系列识别".equals(table.getColumnName(4))
+                        && "本次操作复核 / 扫描证据".equals(table.getColumnName(5)),
                 "visible column headers must describe evidence");
-        check("授权状态".equals(model.getColumnName(8)) && "检测原因".equals(model.getColumnName(9)),
+        check("当前入口状态".equals(model.getColumnName(8))
+                        && "本次操作复核 / 扫描证据".equals(model.getColumnName(9)),
                 "inspection model indices must remain compatible");
         check(model.getColumnClass(0) == Boolean.class && model.isCellEditable(0, 0)
                         && !model.isCellEditable(0, 8), "recovery checkbox edit contract remains unchanged");

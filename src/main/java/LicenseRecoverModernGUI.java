@@ -78,7 +78,7 @@ public final class LicenseRecoverModernGUI {
     private static final int BATCH_COL_PEERS = 13;
     private LicenseRecoverReadOnlyModuleGrouping.Peers batchPeers;
     private final DefaultTableModel batchModel = new DefaultTableModel(
-            new String[]{"执行", "应用", "类型 / 授权代际", "SoftVersionID", "授权族", "运行校验ID", "RegStr", "配置目标", "授权状态", "检测原因", "状态", "路径", "代码证据", "同系列识别"}, 0) {
+            new String[]{"执行", "应用", "类型 / 授权代际", "SoftVersionID", "授权族", "运行校验ID", "RegStr", "配置目标", "当前入口状态", "本次操作复核 / 扫描证据", "操作进度", "路径", "代码证据", "同系列识别"}, 0) {
         public boolean isCellEditable(int row, int column) { return column == BATCH_COL_SELECTED && (batchWorker == null || batchWorker.isDone()); }
         public Class<?> getColumnClass(int column) { return column == BATCH_COL_SELECTED ? Boolean.class : String.class; }
     };
@@ -110,6 +110,8 @@ public final class LicenseRecoverModernGUI {
                 meaning = "扫描异常或超时；不能判断当前授权是否有效";
             else if(state.startsWith("本地")||state.startsWith("无本地"))
                 meaning = "已确认当前本地分支的具体情况；联网、硬件狗或其他授权路径尚未得出最终结论";
+            else if (state.startsWith("构建变化"))
+                meaning = "当前 PT 构建与已审核入口不一致；本次操作结果见操作复核列，网站入口仍待核";
             else meaning = "当前证据不足；未验证不代表未激活";
             String code=String.valueOf(getModel().getValueAt(modelRow,BATCH_COL_CODE_EVIDENCE));
             String tooltip=meaning+"；代码证据："+code+"；检测原因："+reason;
@@ -1120,11 +1122,16 @@ public final class LicenseRecoverModernGUI {
                             } else if (licenseState.codeIntegrity == LicenseRecoverLicenseState.CodeIntegrity.CONFIRMED_PATCHED
                                     || licenseState.codeIntegrity == LicenseRecoverLicenseState.CodeIntegrity.CONFIRMED_ORIGINAL)
                                 verifyText += "；只读代码比对：" + licenseState.evidence;
+                            String currentEntry = licenseState.display();
+                            if (licenseState.visualStatus() == LicenseRecoverLicenseState.VisualStatus.UNVERIFIED
+                                    && plan.softVersionId != null && plan.softVersionId.matches("PT04[0-9]{2}")
+                                    && inspection.acceptanceEvidence.contains("入口锚点"))
+                                currentEntry = "构建变化（入口待核）";
                             cells = new Object[]{child.getName(),
                                     plan.detected ? "Java / " + plan.generation : "Java",
                                     valueOrDash(plan.softVersionId), valueOrDash(plan.authorizationFamily),
                                     plan.runtimeProductDisplay(), plan.regStrSummary(), plan.configTargets,
-                                    licenseState.display(), verifyText, statusText, info.appRoot.getAbsolutePath(), inspection.codeEvidence.display()};
+                                    currentEntry, verifyText, statusText, info.appRoot.getAbsolutePath(), inspection.codeEvidence.display()};
                             detectedCount = errorCount == 0 ? 1 : 0;
                         } else if (info.type == AppInfo.Type.DOTNET) {
                             target = BatchTarget.dotNetTarget(child.getName(), info.binDir);
