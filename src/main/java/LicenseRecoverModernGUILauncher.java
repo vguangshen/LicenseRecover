@@ -41,14 +41,11 @@ public final class LicenseRecoverModernGUILauncher {
         if (!updateOnly) {
             LicenseRecoverModernGUI.main(args);
             scheduleObsoleteEntrypointCleanup(toolDir());
+            return; // The desktop status bar owns the silent startup check.
         }
 
         Thread checker = new Thread(() -> {
-            if (!updateOnly) {
-                try { Thread.sleep(1200L); }
-                catch (InterruptedException ex) { Thread.currentThread().interrupt(); return; }
-            }
-            checkForUpdates(updateOnly);
+            checkForUpdates(true);
         }, "LicenseRecover-GitHub-Update");
         checker.setDaemon(!updateOnly);
         checker.start();

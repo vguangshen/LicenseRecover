@@ -252,61 +252,17 @@ public final class LicenseRecoverModernGUI {
     private void show() {
         frame = new JFrame("ITMC 离线授权恢复工具");
         frame.setDefaultCloseOperation(WindowConstants.EXIT_ON_CLOSE);
-        frame.setMinimumSize(new Dimension(900, 680));
-
-        JPanel root = new JPanel(new BorderLayout(10, 10));
-        root.setBorder(new EmptyBorder(12, 12, 12, 12));
-        root.add(buildHeader(), BorderLayout.NORTH);
-
-        JTabbedPane tabs = new JTabbedPane();
-        tabs.addTab("单个应用", buildSinglePanel());
-        tabs.addTab("批量应用", buildBatchPanel());
-        root.add(tabs, BorderLayout.CENTER);
-        root.add(buildLogPanel(), BorderLayout.SOUTH);
-
+        Rectangle bounds = GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
+        frame.setMinimumSize(new Dimension(Math.min(960,bounds.width), Math.min(620,bounds.height)));
+        DesktopWorkspace root = new DesktopWorkspace(toolDir(), buildSinglePanel(), buildBatchPanel(),
+                buildLogPanel(), statusLabel, badge, this::chooseBackupFolders);
         frame.setContentPane(root);
-        frame.pack();
-        frame.setSize(980, 760);
+        frame.setSize(Math.min(1200,bounds.width), Math.min(810,bounds.height));
         frame.setLocationRelativeTo(null);
         frame.setVisible(true);
+        root.checkVersion();
     }
 
-    private JComponent buildHeader() {
-        JPanel panel = new JPanel(new BorderLayout(8, 0));
-        JLabel title = new JLabel("ITMC LicenseRecover");
-        title.setFont(title.getFont().deriveFont(Font.BOLD, 18f));
-        JLabel subtitle = new JLabel("应用管理与只读诊断");
-        subtitle.setForeground(new Color(0x666666));
-        JPanel text = new JPanel();
-        text.setLayout(new BoxLayout(text, BoxLayout.Y_AXIS));
-        text.add(title);
-        text.add(subtitle);
-
-        badge.setOpaque(true);
-        badge.setForeground(Color.WHITE);
-        badge.setBackground(new Color(0x8b949e));
-        badge.setBorder(new EmptyBorder(5, 12, 5, 12));
-        badge.setFont(badge.getFont().deriveFont(Font.BOLD));
-        panel.add(text, BorderLayout.WEST);
-        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 4));
-        JButton backup = new JButton("整目录备份…");
-        backup.setToolTipText("选择一个或多个软件目录，逐个创建并校验副本");
-        backup.addActionListener(event -> chooseBackupFolders());
-        JButton open = new JButton("打开备份目录");
-        open.addActionListener(event -> {
-            try {
-                java.nio.file.Path root = ApplicationFolderBackup.destination(toolDir().toPath());
-                java.awt.Desktop.getDesktop().open(java.nio.file.Files.createDirectories(root).toFile());
-            } catch (Exception ex) {
-                JOptionPane.showMessageDialog(frame, ex.getMessage(), "无法打开备份目录", JOptionPane.ERROR_MESSAGE);
-            }
-        });
-        actions.add(backup);
-        actions.add(open);
-        actions.add(badge);
-        panel.add(actions, BorderLayout.EAST);
-        return panel;
-    }
 
     private void chooseBackupFolders() {
         JFileChooser chooser = new JFileChooser();
@@ -402,8 +358,8 @@ public final class LicenseRecoverModernGUI {
 
         showAdvanced.addActionListener(e -> {
             advancedPanel.setVisible(showAdvanced.isSelected());
-            frame.pack();
-            frame.setSize(Math.max(frame.getWidth(), 980), Math.max(frame.getHeight(), 760));
+            advancedPanel.getParent().revalidate();
+            advancedPanel.getParent().repaint();
         });
         JPanel advancedToggle = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
         advancedToggle.add(showAdvanced);
@@ -570,7 +526,9 @@ public final class LicenseRecoverModernGUI {
         root.add(top, BorderLayout.NORTH);
 
         batchTable.setFillsViewportHeight(true);
-        batchTable.setRowHeight(Math.max(batchTable.getRowHeight(), 27));
+        batchTable.setRowHeight(Math.max(batchTable.getRowHeight(), 34));
+        batchTable.setShowVerticalLines(false);
+        batchTable.setGridColor(new Color(0xe6ecea));
         batchTable.getTableHeader().setReorderingAllowed(false);
         batchTable.setAutoCreateRowSorter(true);
         batchTable.getColumnModel().getColumn(BATCH_COL_SELECTED).setMaxWidth(65);
@@ -679,22 +637,17 @@ public final class LicenseRecoverModernGUI {
         logArea.setRows(7);
         logArea.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
         final JScrollPane logScroll = new JScrollPane(logArea);
-        final JToggleButton logToggle = new JToggleButton("展开运行日志");
-        logToggle.setToolTipText("按需查看完整执行日志，不影响日志记录");
-        logScroll.setVisible(false);
-        logToggle.addActionListener(e -> {
-            boolean expanded = logToggle.isSelected();
-            logScroll.setVisible(expanded);
-            logToggle.setText(expanded ? "收起运行日志" : "展开运行日志");
-            panel.revalidate();
-            panel.repaint();
-        });
+        logArea.setMargin(new Insets(14,14,14,14));
+        JCheckBox wrap = new JCheckBox("自动换行",true);
+        logArea.setLineWrap(true);
+        wrap.addActionListener(e -> logArea.setLineWrap(wrap.isSelected()));
+        JButton last = new JButton("跳至最新");
+        last.addActionListener(e -> logArea.setCaretPosition(logArea.getDocument().getLength()));
         JPanel logHeader = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
-        logHeader.add(logToggle);
+        logHeader.add(wrap);
+        logHeader.add(last);
         panel.add(logHeader, BorderLayout.NORTH);
         panel.add(logScroll, BorderLayout.CENTER);
-        statusLabel.setBorder(new EmptyBorder(2, 2, 0, 2));
-        panel.add(statusLabel, BorderLayout.SOUTH);
         return panel;
     }
 
