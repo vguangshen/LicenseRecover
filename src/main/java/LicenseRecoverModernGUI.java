@@ -51,7 +51,7 @@ public final class LicenseRecoverModernGUI {
     private final JTextField manualRegStrField = new JTextField();
     private final JCheckBox manualCodeModeCheck = new JCheckBox("手动参数生成（无需应用目录；旧版 Java 协议）", true);
     private final JTextField codeField = new JTextField();
-    private final JCheckBox backupCheck = new JCheckBox("写入前备份", true);
+    private final JCheckBox backupCheck = new JCheckBox("写入前备份配置", true);
     private final JCheckBox blockNetCheck = new JCheckBox("Java 方式一同时阻止联网", true);
     private final JCheckBox dryRunCheck = new JCheckBox("只预览，不写入", false);
     private final JLabel badge = new JLabel("待检测");
@@ -122,7 +122,7 @@ public final class LicenseRecoverModernGUI {
     private final JRadioButton batchWay1 = new JRadioButton("一键恢复授权（推荐）", true);
     private final JRadioButton batchCleanup = new JRadioButton("批量删除备份");
     private final JSpinner batchCleanupKeep = new JSpinner(new SpinnerNumberModel(3, 0, 50, 1));
-    private final JCheckBox batchBackupCheck = new JCheckBox("写入前备份", true);
+    private final JCheckBox batchBackupCheck = new JCheckBox("写入前备份配置", true);
     private final JCheckBox batchBlockNetCheck = new JCheckBox("同时阻止残留联网", true);
     private final JCheckBox batchDryRunCheck = new JCheckBox("只预览，不写入", false);
     private final JButton batchScanButton = new JButton("扫描子目录");
@@ -275,7 +275,7 @@ public final class LicenseRecoverModernGUI {
         JPanel panel = new JPanel(new BorderLayout(8, 0));
         JLabel title = new JLabel("ITMC LicenseRecover");
         title.setFont(title.getFont().deriveFont(Font.BOLD, 18f));
-        JLabel subtitle = new JLabel("检测 → 推荐操作 → 只读诊断");
+        JLabel subtitle = new JLabel("应用管理与只读诊断");
         subtitle.setForeground(new Color(0x666666));
         JPanel text = new JPanel();
         text.setLayout(new BoxLayout(text, BoxLayout.Y_AXIS));
@@ -288,8 +288,92 @@ public final class LicenseRecoverModernGUI {
         badge.setBorder(new EmptyBorder(5, 12, 5, 12));
         badge.setFont(badge.getFont().deriveFont(Font.BOLD));
         panel.add(text, BorderLayout.WEST);
-        panel.add(badge, BorderLayout.EAST);
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 4));
+        JButton backup = new JButton("整目录备份…");
+        backup.setToolTipText("选择一个或多个软件目录，逐个创建并校验副本");
+        backup.addActionListener(event -> chooseBackupFolders());
+        JButton open = new JButton("打开备份目录");
+        open.addActionListener(event -> {
+            try {
+                java.nio.file.Path root = ApplicationFolderBackup.destination(toolDir().toPath());
+                java.awt.Desktop.getDesktop().open(java.nio.file.Files.createDirectories(root).toFile());
+            } catch (Exception ex) {
+                JOptionPane.showMessageDialog(frame, ex.getMessage(), "无法打开备份目录", JOptionPane.ERROR_MESSAGE);
+            }
+        });
+        actions.add(backup);
+        actions.add(open);
+        actions.add(badge);
+        panel.add(actions, BorderLayout.EAST);
         return panel;
+    }
+
+    private void chooseBackupFolders() {
+        JFileChooser chooser = new JFileChooser();
+        chooser.setDialogTitle("选择软件根目录（可多选）");
+        chooser.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
+        chooser.setMultiSelectionEnabled(true);
+        String current = appRootField.getText().trim();
+        if (!current.isEmpty()) chooser.setCurrentDirectory(new File(current).getAbsoluteFile().getParentFile());
+        if (chooser.showDialog(frame, "选择目录") != JFileChooser.APPROVE_OPTION) return;
+        File[] folders = chooser.getSelectedFiles();
+        if (folders.length == 0) return;
+        File home = toolDir();
+        JTextArea paths = new JTextArea(6, 48);
+        paths.setEditable(false);
+        for (File folder : folders) paths.append(folder.getAbsolutePath() + "\n");
+        paths.setCaretPosition(0);
+        Object[] review = {"将复制以下 " + folders.length + " 个目录，包括其中的配置、日志和历史文件。",
+                new JScrollPane(paths), "保存到 " + new File(home, "backups"),
+                "复制期间请暂停文件写入。遇到目录链接或不可读文件时，该项将失败。"};
+        if (JOptionPane.showConfirmDialog(frame, review, "确认整目录备份",
+                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) return;
+        JDialog dialog = new JDialog(frame, "整目录备份", true);
+        dialog.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
+        JProgressBar progress = new JProgressBar(0, folders.length);
+        progress.setStringPainted(true);
+        progress.setString("正在准备…");
+        JPanel body = new JPanel(new BorderLayout(8, 12));
+        body.setBorder(new EmptyBorder(18, 22, 18, 22));
+        body.add(new JLabel("正在复制文件并逐个校验 SHA-256"), BorderLayout.NORTH);
+        body.add(progress, BorderLayout.CENTER);
+        dialog.setContentPane(body);
+        dialog.setSize(470, 135);
+        dialog.setLocationRelativeTo(frame);
+        new SwingWorker<Integer, Integer>() {
+            protected Integer doInBackground() {
+                int success = 0;
+                for (int i = 0; i < folders.length; i++) {
+                    publish(i);
+                    File folder = folders[i];
+                    try {
+                        java.nio.file.Path saved = ApplicationFolderBackup.copy(folder.toPath(), home.toPath());
+                        success++;
+                        SwingUtilities.invokeLater(() -> appendLog("[目录备份] 已校验 " + saved + "\n"));
+                    } catch (Exception ex) {
+                        SwingUtilities.invokeLater(() -> appendLog("[目录备份] 失败 " + folder + "  " + ex.getMessage() + "\n"));
+                    }
+                }
+                return success;
+            }
+            protected void process(java.util.List<Integer> updates) {
+                int index = updates.get(updates.size() - 1);
+                progress.setValue(index);
+                progress.setString((index + 1) + " / " + folders.length + "    " + folders[index].getName());
+            }
+            protected void done() {
+                dialog.dispose();
+                try {
+                    int ok = get();
+                    JOptionPane.showMessageDialog(frame, "已备份 " + ok + " 个目录，失败 " +
+                            (folders.length - ok) + " 个。详情见日志。", "整目录备份",
+                            ok == folders.length ? JOptionPane.INFORMATION_MESSAGE : JOptionPane.WARNING_MESSAGE);
+                } catch (Exception ex) {
+                    JOptionPane.showMessageDialog(frame, ex.toString(), "备份中断", JOptionPane.ERROR_MESSAGE);
+                }
+            }
+        }.execute();
+        dialog.setVisible(true);
     }
 
     private JComponent buildSinglePanel() {

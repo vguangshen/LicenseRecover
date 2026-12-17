@@ -3,10 +3,9 @@
  *
  * 兼容: Windows 7 / Windows Server 2008 / JRE 8 (Swing/AWT)
  * 功能: 选择应用根目录 -> 自动识别产品号 -> Java 写入本地授权；.NET 方式一
- *       防止软件自动联网校验（只改 config.xml），方式三移除联网授权代码。
+ *       配置管理与只读扫描。
  * 方式一/二的生成与自校验复用应用自带类 (itmc.regedit.* / fastjson / dom4j)，
  * DS01xx 等旧版 .NET 应用的方式二使用内置旧协议适配器；
- * 方式三由内嵌 C# 助手处理小写 itmcRegedit.dll。
  */
 import itmc.regedit.DesUtil;
 import itmc.regedit.GetRegisterCode;
@@ -153,7 +152,7 @@ public class LicenseRecoverGUI {
     static final Pattern GENERATED_CODE_PATTERN = Pattern.compile(
             "(?m)^\\s*离线授权码\\s*[:：]\\s*([0-9A-Fa-f]+)\\s*$");
 
-    // 方式三: 移除联网授权代码
+    // 只读扫描
     static JButton scanNetBtn = new JButton("扫描识别联网授权文件");
     // Executable Way 3 entry has been removed; read-only network scan remains.
 
@@ -967,7 +966,7 @@ public class LicenseRecoverGUI {
         String appRoot = appRootField.getText().trim();
         String dotnetBin = locateDotNetBin(new File(appRoot));
         if (dotnetBin != null) {
-            appendLog("=== 方式三：扫描联网授权验证文件（.NET 版）===\n");
+            appendLog("=== 只读扫描联网授权验证文件（.NET 版）===\n");
             java.util.List<String> cmd = new java.util.ArrayList<>();
             cmd.add("scan");
             cmd.add(dotnetBin);
@@ -976,7 +975,7 @@ public class LicenseRecoverGUI {
         }
         String javaRoot = resolveAppRoot();
         if (javaRoot == null) return;
-        appendLog("=== 方式三：扫描联网授权验证文件 ===\n");
+        appendLog("=== 只读扫描联网授权验证文件 ===\n");
         appendLog("应用根目录: " + javaRoot + "\n\n");
         try {
             NetRemover.scan(javaRoot, LicenseRecoverGUI::appendLog);
